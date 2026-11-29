@@ -39,13 +39,18 @@ export default function InteligenciaTab({ temporadaAtiva }) {
         </div>
 
         <div className="season-btn-group">
-          {['Total', 'Alta', 'Baixa'].map((t) => (
+          {[
+            { id: 'Total', label: 'Operação Completa' },
+            { id: 'Pre', label: 'Pré-Operação' },
+            { id: 'Alta', label: 'Alta Temporada' },
+            { id: 'Baixa', label: 'Baixa Temporada' }
+          ].map((t) => (
             <button
-              key={t}
-              className={`season-btn ${temporada === t ? 'active' : ''}`}
-              onClick={() => setTemporada(t)}
+              key={t.id}
+              className={`season-btn ${temporada === t.id ? 'active' : ''}`}
+              onClick={() => setTemporada(t.id)}
             >
-              {t === 'Total' ? 'Operação Completa' : `${t} Temporada`}
+              {t.label}
             </button>
           ))}
         </div>

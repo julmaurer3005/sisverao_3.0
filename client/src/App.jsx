@@ -176,16 +176,22 @@ export default function App() {
                 Operação Completa (Total)
               </button>
               <button
+                className={`season-btn ${temporada === 'Pre' ? 'active' : ''}`}
+                onClick={() => setTemporada('Pre')}
+              >
+                Pré-Operação {operacaoAtiva?.data_inicio_pre && operacaoAtiva?.data_fim_pre && `(${operacaoAtiva.data_inicio_pre.split('-').reverse().slice(0, 2).join('/')} a ${operacaoAtiva.data_fim_pre.split('-').reverse().slice(0, 2).join('/')})`}
+              </button>
+              <button
                 className={`season-btn ${temporada === 'Alta' ? 'active' : ''}`}
                 onClick={() => setTemporada('Alta')}
               >
-                Alta Temporada {operacaoAtiva?.data_fim_alta && `(até ${operacaoAtiva.data_fim_alta.split('-').reverse().slice(0, 2).join('/')})`}
+                Alta Temporada {operacaoAtiva?.data_inicio_alta && operacaoAtiva?.data_fim_alta && `(${operacaoAtiva.data_inicio_alta.split('-').reverse().slice(0, 2).join('/')} a ${operacaoAtiva.data_fim_alta.split('-').reverse().slice(0, 2).join('/')})`}
               </button>
               <button
                 className={`season-btn ${temporada === 'Baixa' ? 'active' : ''}`}
                 onClick={() => setTemporada('Baixa')}
               >
-                Baixa Temporada (Pós-Carnaval)
+                Baixa Temporada {operacaoAtiva?.data_inicio_baixa && operacaoAtiva?.data_fim_baixa && `(${operacaoAtiva.data_inicio_baixa.split('-').reverse().slice(0, 2).join('/')} a ${operacaoAtiva.data_fim_baixa.split('-').reverse().slice(0, 2).join('/')})`}
               </button>
             </div>
 

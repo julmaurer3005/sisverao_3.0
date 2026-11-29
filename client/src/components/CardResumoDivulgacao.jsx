@@ -1,6 +1,6 @@
 import React, { useRef, useState, useEffect } from 'react';
 import { toPng } from 'html-to-image';
-import { Camera, Copy, Check, Settings2, Sparkles, ChevronDown, ChevronUp } from 'lucide-react';
+import { Camera, Copy, Check, Settings2, Sparkles, ChevronDown, ChevronUp, RefreshCw } from 'lucide-react';
 
 // Importação do template mestre gerado a partir de Frame 3.png (1080 x 1920 Full HD)
 import cardBaseFrame3 from '../assets/card_base_frame3.png';
@@ -13,10 +13,10 @@ export default function CardResumoDivulgacao({ data }) {
   const [showConfig, setShowConfig] = useState(false);
   const [scale, setScale] = useState(0.5);
 
-  // Campos complementares configuráveis pelo usuário (com os valores padrão do modelo oficial)
-  const [guaritasNorte, setGuaritasNorte] = useState(180);
+  // Campos complementares da Planilha Oficial (inicializados com os valores oficiais)
+  const [guaritasNorte, setGuaritasNorte] = useState(199);
   const [guaritasSul, setGuaritasSul] = useState(29);
-  const [guaritasAI, setGuaritasAI] = useState(35);
+  const [guaritasAI, setGuaritasAI] = useState(43);
 
   const [obitosDoceMonitorada, setObitosDoceMonitorada] = useState(0);
   const [obitosDoceNaoMonitorada, setObitosDoceNaoMonitorada] = useState(42);
@@ -24,7 +24,43 @@ export default function CardResumoDivulgacao({ data }) {
   const [obitosSalgadaMonitorada, setObitosSalgadaMonitorada] = useState(1);
   const [obitosSalgadaNaoMonitorada, setObitosSalgadaNaoMonitorada] = useState(5);
 
+  const [dataPlanilha, setDataPlanilha] = useState('');
+  const [carregandoPlanilha, setCarregandoPlanilha] = useState(false);
   const [usarDadosDia, setUsarDadosDia] = useState(false); // false = acumulado da operação (padrão) | true = dia
+
+  // Busca dados oficiais da Planilha Google Sheets
+  const carregarDadosPlanilha = () => {
+    setCarregandoPlanilha(true);
+    fetch('/api/planilha-divulgacao')
+      .then(r => r.json())
+      .then(res => {
+        if (res && res.success && res.dados) {
+          const d = res.dados;
+          // Campos Pretos (Água Doce)
+          if (typeof d.obitos_doce_monitorada === 'number') setObitosDoceMonitorada(d.obitos_doce_monitorada);
+          if (typeof d.obitos_doce_nao_monitorada === 'number') setObitosDoceNaoMonitorada(d.obitos_doce_nao_monitorada);
+
+          // Campos Vermelhos (Água Salgada)
+          if (typeof d.obitos_salgada_monitorada === 'number') setObitosSalgadaMonitorada(d.obitos_salgada_monitorada);
+          if (typeof d.obitos_salgada_nao_monitorada === 'number') setObitosSalgadaNaoMonitorada(d.obitos_salgada_nao_monitorada);
+
+          // Campos Verdes (Guaritas Ativadas)
+          if (typeof d.guaritas_norte === 'number') setGuaritasNorte(d.guaritas_norte);
+          if (typeof d.guaritas_sul === 'number') setGuaritasSul(d.guaritas_sul);
+          if (typeof d.guaritas_ai === 'number') setGuaritasAI(d.guaritas_ai);
+
+          if (d.data_planilha) setDataPlanilha(d.data_planilha);
+        }
+      })
+      .catch(err => {
+        console.warn('Erro ao carregar dados da planilha Google Sheets:', err);
+      })
+      .finally(() => setCarregandoPlanilha(false));
+  };
+
+  useEffect(() => {
+    carregarDadosPlanilha();
+  }, []);
 
   // Ajuste responsivo de escala do preview para caber perfeitamente na tela
   useEffect(() => {
@@ -187,25 +223,46 @@ export default function CardResumoDivulgacao({ data }) {
           </button>
         </div>
 
-        <button
-          onClick={() => setShowConfig(!showConfig)}
-          className="btn-secondary"
-          style={{
-            display: 'flex',
-            alignItems: 'center',
-            gap: '0.4rem',
-            padding: '0.55rem 0.85rem',
-            fontSize: '0.82rem',
-            color: showConfig ? 'var(--cbm-yellow)' : 'var(--text-muted)',
-            borderColor: showConfig ? 'var(--cbm-yellow)' : 'var(--border-color)',
-            background: showConfig ? 'rgba(255, 183, 3, 0.1)' : 'transparent'
-          }}
-          title="Ajustar dados de guaritas e afogamentos"
-        >
-          <Settings2 size={15} />
-          <span>Ajustar Campos</span>
-          {showConfig ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
-        </button>
+        <div style={{ display: 'flex', gap: '0.4rem', alignItems: 'center' }}>
+          <button
+            onClick={carregarDadosPlanilha}
+            disabled={carregandoPlanilha}
+            className="btn-secondary"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.4rem',
+              padding: '0.55rem 0.75rem',
+              fontSize: '0.82rem',
+              color: '#38bdf8',
+              borderColor: 'rgba(56, 189, 248, 0.4)'
+            }}
+            title="Atualizar dados diretamente da planilha Google Sheets"
+          >
+            <RefreshCw size={14} className={carregandoPlanilha ? 'spin' : ''} />
+            <span>{carregandoPlanilha ? 'Sincronizando...' : 'Sincronizar Planilha'}</span>
+          </button>
+
+          <button
+            onClick={() => setShowConfig(!showConfig)}
+            className="btn-secondary"
+            style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.4rem',
+              padding: '0.55rem 0.85rem',
+              fontSize: '0.82rem',
+              color: showConfig ? 'var(--cbm-yellow)' : 'var(--text-muted)',
+              borderColor: showConfig ? 'var(--cbm-yellow)' : 'var(--border-color)',
+              background: showConfig ? 'rgba(255, 183, 3, 0.1)' : 'transparent'
+            }}
+            title="Ajustar dados de guaritas e afogamentos"
+          >
+            <Settings2 size={15} />
+            <span>Ajustar Campos</span>
+            {showConfig ? <ChevronUp size={14} /> : <ChevronDown size={14} />}
+          </button>
+        </div>
       </div>
 
       {/* Painel Expansível de Ajuste dos Dados Complementares */}

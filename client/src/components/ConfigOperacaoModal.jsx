@@ -7,12 +7,14 @@ export default function ConfigOperacaoModal({ isOpen, onClose, onSaved }) {
   const [formData, setFormData] = useState({
     numero_operacao: 10,
     nome: '10ª Operação Verão 2026/2027',
-    data_inicio: '2026-12-19',
-    data_fim: '2027-03-31',
-    data_inicio_alta: '2026-12-19',
-    data_fim_alta: '2027-02-10',
-    data_inicio_baixa: '2027-02-11',
-    data_fim_baixa: '2027-03-31',
+    data_inicio: '2026-12-01',
+    data_fim: '2027-04-15',
+    data_inicio_pre: '2026-12-01',
+    data_fim_pre: '2026-12-17',
+    data_inicio_alta: '2026-12-18',
+    data_fim_alta: '2027-02-28',
+    data_inicio_baixa: '2027-03-01',
+    data_fim_baixa: '2027-04-15',
     ativa: 1
   });
   const [loading, setLoading] = useState(false);
@@ -32,6 +34,8 @@ export default function ConfigOperacaoModal({ isOpen, onClose, onSaved }) {
             nome: active.nome,
             data_inicio: active.data_inicio,
             data_fim: active.data_fim,
+            data_inicio_pre: active.data_inicio_pre || active.data_inicio || '',
+            data_fim_pre: active.data_fim_pre || '',
             data_inicio_alta: active.data_inicio_alta,
             data_fim_alta: active.data_fim_alta,
             data_inicio_baixa: active.data_inicio_baixa,
@@ -60,6 +64,8 @@ export default function ConfigOperacaoModal({ isOpen, onClose, onSaved }) {
       nome: op.nome,
       data_inicio: op.data_inicio,
       data_fim: op.data_fim,
+      data_inicio_pre: op.data_inicio_pre || op.data_inicio || '',
+      data_fim_pre: op.data_fim_pre || '',
       data_inicio_alta: op.data_inicio_alta,
       data_fim_alta: op.data_fim_alta,
       data_inicio_baixa: op.data_inicio_baixa,
@@ -76,12 +82,14 @@ export default function ConfigOperacaoModal({ isOpen, onClose, onSaved }) {
       id: null,
       numero_operacao: proximoNumero,
       nome: `${proximoNumero}ª Operação Verão`,
-      data_inicio: '2026-12-19',
-      data_fim: '2027-03-31',
-      data_inicio_alta: '2026-12-19',
-      data_fim_alta: '2027-02-10',
-      data_inicio_baixa: '2027-02-11',
-      data_fim_baixa: '2027-03-31',
+      data_inicio: '2026-12-01',
+      data_fim: '2027-04-15',
+      data_inicio_pre: '2026-12-01',
+      data_fim_pre: '2026-12-17',
+      data_inicio_alta: '2026-12-18',
+      data_fim_alta: '2027-02-28',
+      data_inicio_baixa: '2027-03-01',
+      data_fim_baixa: '2027-04-15',
       ativa: 1
     });
     setFeedback(null);
@@ -90,13 +98,20 @@ export default function ConfigOperacaoModal({ isOpen, onClose, onSaved }) {
   const handleChange = (field, val) => {
     setFormData(prev => {
       const updated = { ...prev, [field]: val };
-      // Ajuste automático da baixa temporada se mudar o fim da alta
+      if (field === 'data_fim_pre' && val) {
+        try {
+          const d = new Date(val);
+          d.setDate(d.getDate() + 1);
+          updated.data_inicio_alta = d.toISOString().split('T')[0];
+        } catch {
+          // ignore
+        }
+      }
       if (field === 'data_fim_alta' && val) {
         try {
           const d = new Date(val);
           d.setDate(d.getDate() + 1);
-          const nextDay = d.toISOString().split('T')[0];
-          updated.data_inicio_baixa = nextDay;
+          updated.data_inicio_baixa = d.toISOString().split('T')[0];
         } catch {
           // ignore
         }
@@ -277,14 +292,41 @@ export default function ConfigOperacaoModal({ isOpen, onClose, onSaved }) {
             </div>
           </div>
 
-          {/* Destaque Solicitado: Início e Fim da Alta Temporada */}
-          <div style={{ background: 'rgba(255, 183, 3, 0.08)', padding: '0.85rem', borderRadius: 'var(--radius-sm)', marginBottom: '1rem', border: '1px solid rgba(255, 183, 3, 0.3)' }}>
-            <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--cbm-yellow)', marginBottom: '0.35rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
-              ☀️ Alta Temporada (Período Crítico / Carnaval)
+          {/* Pré-Operação (Pré-Temporada) */}
+          <div style={{ background: 'rgba(72, 202, 228, 0.08)', padding: '0.85rem', borderRadius: 'var(--radius-sm)', marginBottom: '1rem', border: '1px solid rgba(72, 202, 228, 0.3)' }}>
+            <div style={{ fontSize: '0.85rem', fontWeight: 700, color: '#48cae4', marginBottom: '0.35rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+              🚩 1ª Parte — Pré-Operação (Pré-Temporada)
             </div>
             <p style={{ fontSize: '0.74rem', color: 'var(--text-muted)', margin: '0 0 0.6rem 0' }}>
-              Define a separação estatística automática: todos os salvamentos até o fim da alta temporada são classificados como Alta Temporada.
+              A cada parte da operação (Pré, Alta e Baixa), os somatórios dos dados são zerados.
             </p>
+            <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
+              <div className="form-group" style={{ margin: 0 }}>
+                <label style={{ fontSize: '0.75rem', color: '#48cae4' }}>Início da Pré-Operação:</label>
+                <input
+                  type="date"
+                  value={formData.data_inicio_pre || ''}
+                  onChange={(e) => handleChange('data_inicio_pre', e.target.value)}
+                  required
+                />
+              </div>
+              <div className="form-group" style={{ margin: 0 }}>
+                <label style={{ fontSize: '0.75rem', color: '#48cae4' }}>Fim da Pré-Operação:</label>
+                <input
+                  type="date"
+                  value={formData.data_fim_pre || ''}
+                  onChange={(e) => handleChange('data_fim_pre', e.target.value)}
+                  required
+                />
+              </div>
+            </div>
+          </div>
+
+          {/* Alta Temporada */}
+          <div style={{ background: 'rgba(255, 183, 3, 0.08)', padding: '0.85rem', borderRadius: 'var(--radius-sm)', marginBottom: '1rem', border: '1px solid rgba(255, 183, 3, 0.3)' }}>
+            <div style={{ fontSize: '0.85rem', fontWeight: 700, color: 'var(--cbm-yellow)', marginBottom: '0.35rem', display: 'flex', alignItems: 'center', gap: '0.4rem' }}>
+              ☀️ 2ª Parte — Alta Temporada (Zera o acumulado ao iniciar)
+            </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
               <div className="form-group" style={{ margin: 0 }}>
                 <label style={{ fontSize: '0.75rem', color: 'var(--cbm-yellow)' }}>Início da Alta Temporada:</label>
@@ -310,7 +352,7 @@ export default function ConfigOperacaoModal({ isOpen, onClose, onSaved }) {
           {/* Baixa Temporada */}
           <div style={{ background: 'var(--bg-tertiary)', padding: '0.85rem', borderRadius: 'var(--radius-sm)', marginBottom: '1.25rem', border: '1px solid var(--border-color)' }}>
             <div style={{ fontSize: '0.82rem', fontWeight: 700, color: 'var(--text-muted)', marginBottom: '0.35rem' }}>
-              ⛅ Baixa Temporada (Pós-Carnaval até Encerramento)
+              ⛅ 3ª Parte — Baixa Temporada (Zera o acumulado ao iniciar)
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '0.75rem' }}>
               <div className="form-group" style={{ margin: 0 }}>

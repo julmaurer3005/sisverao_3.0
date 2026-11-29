@@ -122,6 +122,7 @@ export default function ExploradorTab({ temporadaAtiva }) {
               style={{ width: '100%', background: '#080d1a', border: '1px solid var(--border-color)', color: 'white', padding: '0.45rem', borderRadius: '4px' }}
             >
               <option value="Todas">Todas as Fases</option>
+              <option value="Pre">Pré-Operação</option>
               <option value="Alta">Alta Temporada</option>
               <option value="Baixa">Baixa Temporada</option>
             </select>

@@ -2,7 +2,45 @@
 
 > Documentação viva de descobertas técnicas. Atualizada automaticamente.
 > **Stack**: Node.js + Express (Backend) · SQLite local (migração direta para PostgreSQL) · React + Vite (Frontend)
-> **Última atualização**: 2026-10-22
+> **Última atualização**: 2026-11-29
+
+## 🎯 FEATURE — Comparativo do Resumo Diário Atualizado para as 4 Operações (7ª, 8ª, 9ª e Atual 10ª) com Dados Zerados — 2026-11-29
+> **Contexto:** No bloco comparativo do Cartaz Consolidado Oficial (Imagem 1), o cabeçalho exibia as operações 6ª a 9ª com valores estáticos antigos. A chefia estabeleceu que o comparativo deve acompanhar a operação atual (10ª Op.) e as últimas 3 operações (7ª, 8ª, 9ª e 10ª), comparando os dados acumulados até o mesmo dia da operação (ex: 10º dia), e que enquanto esses dados diários históricos não forem inseridos, todos os campos devem permanecer zerados.
+- **Ponto chave:**
+  1. **Tabela de Histórico Diário ([schema.js](file:///c:/Users/JU%20RA/Desktop/sisverao/sisverao_3.0/server/src/db/schema.js)):** Criada a tabela `historico_operacoes_diario` com chave única `(dia_operacao, numero_operacao, litoral)`.
+  2. **Cálculo Dinâmico do Dia da Operação & Consulta ([resumoDiarioService.js](file:///c:/Users/JU%20RA/Desktop/sisverao/sisverao_3.0/server/src/services/resumoDiarioService.js)):**
+     - O backend calcula automaticamente quantos dias de operação se passaram desde `data_inicio` até `data_referencia`.
+     - Consulta a nova tabela por `dia_operacao` para as operações 7, 8 e 9, usando `0` caso ainda não tenham sido inseridos.
+     - A 4ª coluna recebe os totais reais acumulados da **10ª Operação Verão**.
+     - Óbitos por mês (dezembro, janeiro e fevereiro) também foram zerados, aguardando os novos registros.
+  3. **Visual do Card ([CardResumoGeral.jsx](file:///c:/Users/JU%20RA/Desktop/sisverao/sisverao_3.0/client/src/components/CardResumoGeral.jsx)):** Cabeçalho atualizado dinamicamente para `7ª Op. Verão`, `8ª Op. Verão`, `9ª Op. Verão` e `10ª Op. Verão` (destaque amarelo).
+- **Verde:** Validado localmente com as 4 colunas exibindo `0` com precisão cirúrgica e build do Vite concluído com 0 erros.
+
+---
+
+## 🎯 FEATURE — Sincronização Automática dos Dados do Card Redes Sociais com a Planilha Oficial — 2026-11-29
+> **Contexto:** O card institucional de redes sociais (Story / PNG) necessitava receber os números oficiais da planilha Google Sheets do CBMRS (`1FPeSDlMxwN8A4pKmy0y3-L6P15ixW4C8LfvYUmH_cYc`), especificamente os campos pretos, vermelhos e verdes:
+  - **Campos Pretos (Água Doce):** 42 óbitos (0 monitorada / 42 não monitorada)
+  - **Campos Vermelhos (Água Salgada):** 6 óbitos (1 monitorada / 5 não monitorada)
+  - **Campos Verdes (Guaritas Ativadas):** Litoral Norte (199), Litoral Sul (29), Águas Internas (43) - Total: 271
+- **Ponto chave:**
+  1. **Serviço de Ingestão e Cache ([planilhaDivulgacaoService.js](file:///c:/Users/JU%20RA/Desktop/sisverao/sisverao_3.0/server/src/services/planilhaDivulgacaoService.js)):** Extração automática do CSV da planilha Google Sheets, com parsing dos campos `MORTE DOCE`, `AREA COBER DOCE`, `DESCOBERTA DOCE`, `MORTE MAR`, `COBERTA SALGA`, `DESCOBERTA SALG`, `at lit nort`, `at lit sul` e `at abrigadas`. Inclui cache local na tabela SQLite `dados_divulgacao_planilha` para resiliência offline.
+  2. **Endpoint REST ([api.js](file:///c:/Users/JU%20RA/Desktop/sisverao/sisverao_3.0/server/src/routes/api.js)):** Rota `/api/planilha-divulgacao` para consumo sob demanda do frontend.
+  3. **Integração no Frontend ([CardResumoDivulgacao.jsx](file:///c:/Users/JU%20RA/Desktop/sisverao/sisverao_3.0/client/src/components/CardResumoDivulgacao.jsx)):** Atualização dos valores padrão e botão "Sincronizar Planilha" para atualização com 1 clique.
+- **Verde:** Dados consumidos e validados diretamente da planilha ao vivo; build do Vite concluído com 100% de sucesso.
+
+---
+
+## 🔄 CORREÇÃO & FEATURE — Reset do Banco de Dados e Divisão da Operação em 3 Fases (Pré, Alta e Baixa) — 2026-11-29
+> **Contexto:** Reset completo das ocorrências e indicadores cadastrados no banco SQLite para iniciar a **10ª Operação Verão 2026/2027** zerada, com suporte nativo à divisão anual em 3 partes (**Pré-Operação**, **Alta Temporada** e **Baixa Temporada**), zerando os somatórios acumulados em cada troca de fase.
+- **Ponto chave:**
+  1. **Reset de Dados Operacionais:** Limpeza das tabelas `salvamento_guarda_vidas`, `salvamentos` e `indicadores_diarios` (preservando o catálogo de 84 balneários e 186 guaritas), configurando a **10ª Operação Verão 2026/2027** como ativa: Pré (`2026-12-01` a `2026-12-17`), Alta (`2026-12-18` a `2027-02-28`) e Baixa (`2027-03-01` a `2027-04-15`).
+  2. **Schema & Helper de Fases ([schema.js](file:///c:/Users/JU%20RA/Desktop/sisverao/sisverao_3.0/server/src/db/schema.js), [phaseHelper.js](file:///c:/Users/JU%20RA/Desktop/sisverao/sisverao_3.0/server/src/services/phaseHelper.js)):** Adicionadas colunas `data_inicio_pre` e `data_fim_pre` em `operacoes` com migração segura, além de `classifyTemporada()` e `getPhaseDateBounds()`.
+  3. **Somatórios Zerados por Fase ([api.js](file:///c:/Users/JU%20RA/Desktop/sisverao/sisverao_3.0/server/src/routes/api.js), [resumoDiarioService.js](file:///c:/Users/JU%20RA/Desktop/sisverao/sisverao_3.0/server/src/services/resumoDiarioService.js)):** Removidos fallbacks hardcoded antigos e aplicado recorte por intervalo de datas da fase ativa tanto em `salvamentos` quanto em `indicadores_diarios`.
+  4. **Frontend ([App.jsx](file:///c:/Users/JU%20RA/Desktop/sisverao/sisverao_3.0/client/src/App.jsx), [ConfigOperacaoModal.jsx](file:///c:/Users/JU%20RA/Desktop/sisverao/sisverao_3.0/client/src/components/ConfigOperacaoModal.jsx), [ExploradorTab.jsx](file:///c:/Users/JU%20RA/Desktop/sisverao/sisverao_3.0/client/src/components/ExploradorTab.jsx), [InteligenciaTab.jsx](file:///c:/Users/JU%20RA/Desktop/sisverao/sisverao_3.0/client/src/components/InteligenciaTab.jsx)):** Adicionada seleção de **Pré-Operação** nos filtros globais e configuração anual das 3 fases no modal de operação.
+- **Verde:** Build do Vite concluído em 769ms com 0 erros e somatórios validados em `0` nas 3 fases.
+
+---
 
 ## 🎯 FEATURE — Ativação e Desativação Dinâmica de Postos de Águas Internas (Ocultar Praias sem Serviço) — 2026-10-22
 > **Contexto:** Em determinadas operações e temporadas, algumas praias de Águas Internas não contam com serviço de guarda-vidas ativado. Na planilha oficial de controle, os operadores simplesmente ocultavam a linha da praia para evitar poluição visual. Foi solicitada uma forma ágil e intuitiva de desativar postos no sistema para que eles sumam automaticamente dos relatórios e imagens oficiais sem perder o histórico do catálogo.

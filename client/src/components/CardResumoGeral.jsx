@@ -352,13 +352,13 @@ export default function CardResumoGeral({ data }) {
           </div>
 
           <div style={{ flex: 1, padding: '6px 8px 6px 0' }}>
-            {/* Header de Operações Comparadas */}
+            {/* Header de Operações Comparadas (7ª, 8ª, 9ª e Atual 10ª) */}
             <div style={{ display: 'flex', justifyContent: 'flex-end', marginBottom: '4px', fontSize: '9px', fontWeight: 'bold', color: '#93c5fd' }}>
               <div style={{ display: 'grid', gridTemplateColumns: '80px 80px 80px 80px', textAlign: 'center', gap: '4px' }}>
-                <div>6ª Op. Verão</div>
-                <div>7ª Op. Verão</div>
-                <div>8ª Op. Verão</div>
-                <div style={{ color: '#ffea00' }}>9ª Op. Verão</div>
+                <div>{comparativo?.rotulos_operacoes?.[0] || '7ª Op. Verão'}</div>
+                <div>{comparativo?.rotulos_operacoes?.[1] || '8ª Op. Verão'}</div>
+                <div>{comparativo?.rotulos_operacoes?.[2] || '9ª Op. Verão'}</div>
+                <div style={{ color: '#ffea00' }}>{comparativo?.rotulos_operacoes?.[3] || '10ª Op. Verão'}</div>
               </div>
             </div>
 

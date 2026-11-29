@@ -5,6 +5,8 @@ const { parseE193Occurrence } = require('../parsers/e193Parser');
 const { parseDailyReport } = require('../parsers/dailyReportParser');
 const { fetchWeatherForCity, degToCompass } = require('../services/weatherService');
 const { getResumoDiarioCompleto } = require('../services/resumoDiarioService');
+const { classifyTemporada, getPhaseDateBounds } = require('../services/phaseHelper');
+const { fetchPlanilhaDivulgacao } = require('../services/planilhaDivulgacaoService');
 
 const getTodayDateIso = () => {
   const now = new Date();
@@ -35,6 +37,8 @@ router.put('/operacao', (req, res) => {
       nome,
       data_inicio,
       data_fim,
+      data_inicio_pre,
+      data_fim_pre,
       data_inicio_alta,
       data_fim_alta,
       data_inicio_baixa,
@@ -52,6 +56,8 @@ router.put('/operacao', (req, res) => {
           nome = COALESCE(?, nome),
           data_inicio = COALESCE(?, data_inicio),
           data_fim = COALESCE(?, data_fim),
+          data_inicio_pre = COALESCE(?, data_inicio_pre),
+          data_fim_pre = COALESCE(?, data_fim_pre),
           data_inicio_alta = COALESCE(?, data_inicio_alta),
           data_fim_alta = COALESCE(?, data_fim_alta),
           data_inicio_baixa = COALESCE(?, data_inicio_baixa),
@@ -60,6 +66,7 @@ router.put('/operacao', (req, res) => {
         WHERE id = ?
       `).run(
         numero_operacao, nome, data_inicio, data_fim,
+        data_inicio_pre, data_fim_pre,
         data_inicio_alta, data_fim_alta, data_inicio_baixa, data_fim_baixa,
         ativa !== undefined ? (ativa ? 1 : 0) : null,
         id
@@ -71,12 +78,15 @@ router.put('/operacao', (req, res) => {
       db.prepare(`
         INSERT INTO operacoes (
           numero_operacao, nome, data_inicio, data_fim,
+          data_inicio_pre, data_fim_pre,
           data_inicio_alta, data_fim_alta, data_inicio_baixa, data_fim_baixa, ativa
-        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+        ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
         ON CONFLICT(numero_operacao) DO UPDATE SET
           nome = excluded.nome,
           data_inicio = excluded.data_inicio,
           data_fim = excluded.data_fim,
+          data_inicio_pre = excluded.data_inicio_pre,
+          data_fim_pre = excluded.data_fim_pre,
           data_inicio_alta = excluded.data_inicio_alta,
           data_fim_alta = excluded.data_fim_alta,
           data_inicio_baixa = excluded.data_inicio_baixa,
@@ -85,12 +95,14 @@ router.put('/operacao', (req, res) => {
       `).run(
         numero_operacao,
         nome || `${numero_operacao}ª Operação Verão`,
-        data_inicio || '2026-12-19',
-        data_fim || '2027-03-31',
-        data_inicio_alta || '2026-12-19',
-        data_fim_alta || '2027-02-10',
-        data_inicio_baixa || '2027-02-11',
-        data_fim_baixa || '2027-03-31',
+        data_inicio || data_inicio_pre || '2026-12-01',
+        data_fim || data_fim_baixa || '2027-04-15',
+        data_inicio_pre || '2026-12-01',
+        data_fim_pre || '2026-12-17',
+        data_inicio_alta || '2026-12-18',
+        data_fim_alta || '2027-02-28',
+        data_inicio_baixa || '2027-03-01',
+        data_fim_baixa || '2027-04-15',
         ativa ? 1 : 1
       );
     }
@@ -118,15 +130,19 @@ router.get('/dashboard', (req, res) => {
   // Data de referência padrão: AUTOMÁTICA (HOJE)
   const dataRef = data || getTodayDateIso();
 
-  // Filtro de temporada
+  // Filtro de temporada (cada fase zera os somatórios)
+  const phaseBounds = getPhaseDateBounds(op, temporada);
   let tempFilter = '';
   const params = [op.id];
-  if (temporada && temporada !== 'Total') {
+  if (phaseBounds) {
+    tempFilter = ' AND s.data_ocorrencia >= ? AND s.data_ocorrencia <= ? ';
+    params.push(phaseBounds.start, phaseBounds.end);
+  } else if (temporada && temporada !== 'Total' && temporada !== 'Todas') {
     tempFilter = ' AND s.temporada = ? ';
     params.push(temporada);
   }
 
-  // 3.1 KPIs Acumulados da Operação
+  // 3.1 KPIs Acumulados da Operação (dentro da fase selecionada)
   const totalSalvStmt = db.prepare(`
     SELECT 
       COUNT(*) as total_salvamentos,
@@ -137,18 +153,32 @@ router.get('/dashboard', (req, res) => {
   `);
   const kpisSalv = totalSalvStmt.get(...params);
 
-  // KPIs de Prevenções e Água Viva (da tabela de indicadores diários)
-  const kpisIndStmt = db.prepare(`
-    SELECT 
-      SUM(prevencoes) as total_prevencoes,
-      SUM(agua_viva) as total_agua_viva,
-      SUM(pessoas_encontradas) as total_pessoas_encontradas,
-      SUM(obitos_mar) as obitos_mar,
-      SUM(obitos_aguas_internas) as obitos_ai
-    FROM indicadores_diarios
-    WHERE operacao_id = ? AND data_referencia <= ?
-  `);
-  const kpisInd = kpisIndStmt.get(op.id, dataRef) || {};
+  // KPIs de Prevenções e Água Viva (da tabela de indicadores diários, respeitando a fase)
+  let kpisInd;
+  if (phaseBounds) {
+    const effectiveEnd = dataRef < phaseBounds.end ? dataRef : phaseBounds.end;
+    kpisInd = db.prepare(`
+      SELECT 
+        SUM(prevencoes) as total_prevencoes,
+        SUM(agua_viva) as total_agua_viva,
+        SUM(pessoas_encontradas) as total_pessoas_encontradas,
+        SUM(obitos_mar) as obitos_mar,
+        SUM(obitos_aguas_internas) as obitos_ai
+      FROM indicadores_diarios
+      WHERE operacao_id = ? AND data_referencia >= ? AND data_referencia <= ?
+    `).get(op.id, phaseBounds.start, effectiveEnd) || {};
+  } else {
+    kpisInd = db.prepare(`
+      SELECT 
+        SUM(prevencoes) as total_prevencoes,
+        SUM(agua_viva) as total_agua_viva,
+        SUM(pessoas_encontradas) as total_pessoas_encontradas,
+        SUM(obitos_mar) as obitos_mar,
+        SUM(obitos_aguas_internas) as obitos_ai
+      FROM indicadores_diarios
+      WHERE operacao_id = ? AND data_referencia <= ?
+    `).get(op.id, dataRef) || {};
+  }
 
   // 3.2 Dados do Dia Específico (para o Preliminar das 14h)
   // Salvamentos por balneário no dia selecionado
@@ -222,15 +252,20 @@ router.get('/dashboard', (req, res) => {
     data_referencia: dataRef,
     temporada_ativa: temporada || 'Total',
     marcos: {
-      alta_fim: op.data_fim_alta
+      pre_inicio: op.data_inicio_pre,
+      pre_fim: op.data_fim_pre,
+      alta_inicio: op.data_inicio_alta,
+      alta_fim: op.data_fim_alta,
+      baixa_inicio: op.data_inicio_baixa,
+      baixa_fim: op.data_fim_baixa
     },
     kpis: {
       salvamentos_total: kpisSalv.total_salvamentos || 0,
       salvamentos_moto: kpisSalv.total_moto || 0,
       moto_percentual: kpisSalv.total_salvamentos ? ((kpisSalv.total_moto / kpisSalv.total_salvamentos) * 100).toFixed(1) : 0,
-      prevencoes: kpisInd.total_prevencoes || 507826,
-      agua_viva: kpisInd.total_agua_viva || 125370,
-      pessoas_encontradas: kpisInd.total_pessoas_encontradas || 1206,
+      prevencoes: kpisInd.total_prevencoes || 0,
+      agua_viva: kpisInd.total_agua_viva || 0,
+      pessoas_encontradas: kpisInd.total_pessoas_encontradas || 0,
       obitos: (kpisSalv.total_obitos || 0) + (kpisInd.obitos_mar || 0) + (kpisInd.obitos_ai || 0)
     },
     operacao: {
@@ -239,6 +274,8 @@ router.get('/dashboard', (req, res) => {
       nome: op.nome,
       data_inicio: op.data_inicio,
       data_fim: op.data_fim,
+      data_inicio_pre: op.data_inicio_pre,
+      data_fim_pre: op.data_fim_pre,
       data_inicio_alta: op.data_inicio_alta,
       data_fim_alta: op.data_fim_alta,
       data_inicio_baixa: op.data_inicio_baixa,
@@ -316,6 +353,16 @@ router.get('/resumo-diario-completo', (req, res) => {
     res.json(result);
   } catch (err) {
     res.status(500).json({ error: err.message });
+  }
+});
+
+// --- 4.2 DADOS DA PLANILHA GOOGLE SHEETS PARA O CARD REDES SOCIAIS (CAMPOS PRETOS, VERMELHOS E VERDES) ---
+router.get('/planilha-divulgacao', async (req, res) => {
+  try {
+    const resultado = await fetchPlanilhaDivulgacao();
+    res.json(resultado);
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
   }
 });
 
@@ -631,10 +678,10 @@ router.post('/parser/e193', async (req, res) => {
 // --- 8. SALVAR OCORRÊNCIA MANUAL OU PARSED ---
 router.post('/salvamentos', async (req, res) => {
   try {
-    const op = db.prepare('SELECT id, data_fim_alta FROM operacoes WHERE ativa = 1 LIMIT 1').get();
+    const op = db.prepare('SELECT id, data_inicio_pre, data_fim_pre, data_inicio_alta, data_fim_alta, data_inicio_baixa, data_fim_baixa FROM operacoes WHERE ativa = 1 LIMIT 1').get();
     const data = req.body;
 
-    const temporada = data.data_ocorrencia <= op.data_fim_alta ? 'Alta' : 'Baixa';
+    const temporada = classifyTemporada(op, data.data_ocorrencia);
 
     // Se temperatura ou vento não foram informados, tenta buscar via OpenWeatherMap
     if ((!data.temperatura_c || !data.vento_direcao) && (data.cidade || data.praia)) {
