@@ -147,7 +147,7 @@ export default function App() {
           onClick={() => setActiveTab('explorador')}
         >
           <Database size={18} />
-          Explorador Geral {operacaoAtiva?.numero_operacao === 9 ? '(854 Ocorrências)' : '(Ocorrências)'}
+          Explorador Geral ({operacaoAtiva?.numero_operacao || 10}ª Op.)
         </button>
 
         <button
@@ -240,11 +240,19 @@ export default function App() {
         )}
 
         {activeTab === 'explorador' && (
-          <ExploradorTab temporadaAtiva={temporada} />
+          <ExploradorTab
+            temporadaAtiva={temporada}
+            operacaoAtiva={operacaoAtiva}
+            refreshTrigger={refreshTrigger}
+          />
         )}
 
         {activeTab === 'inteligencia' && (
-          <InteligenciaTab temporadaAtiva={temporada} />
+          <InteligenciaTab
+            temporadaAtiva={temporada}
+            operacaoAtiva={operacaoAtiva}
+            refreshTrigger={refreshTrigger}
+          />
         )}
       </main>
 

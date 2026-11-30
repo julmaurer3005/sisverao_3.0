@@ -1,16 +1,21 @@
 import React, { useState, useEffect } from 'react';
 import { Search, Filter, Download, ChevronLeft, ChevronRight, Eye } from 'lucide-react';
 
-export default function ExploradorTab({ temporadaAtiva }) {
+export default function ExploradorTab({ temporadaAtiva, operacaoAtiva, refreshTrigger }) {
   const [salvamentos, setSalvamentos] = useState([]);
+  const [listaOperacoes, setListaOperacoes] = useState([]);
   const [total, setTotal] = useState(0);
   const [pagina, setPagina] = useState(1);
   const [paginas, setPaginas] = useState(1);
   const [loading, setLoading] = useState(false);
 
-  // Filtros
-  const [operacao, setOperacao] = useState('todas');
-  const [temporada, setTemporada] = useState(temporadaAtiva || 'Todas');
+  // Filtros (Operação padrão = Operação Ativa configurada no sistema)
+  const [operacao, setOperacao] = useState(
+    operacaoAtiva?.numero_operacao ? String(operacaoAtiva.numero_operacao) : ''
+  );
+  const [temporada, setTemporada] = useState(
+    !temporadaAtiva || temporadaAtiva === 'Total' ? 'Todas' : temporadaAtiva
+  );
   const [litoral, setLitoral] = useState('Todos');
   const [bandeira, setBandeira] = useState('Todas');
   const [moto, setMoto] = useState('');
@@ -20,6 +25,29 @@ export default function ExploradorTab({ temporadaAtiva }) {
 
   // Ocorrência selecionada para visualização modal
   const [selectedOco, setSelectedOco] = useState(null);
+
+  // Carrega catálogo de operações e sincroniza quando a operação ativa mudar no modal de configuração
+  useEffect(() => {
+    fetch('/api/operacoes')
+      .then(r => r.json())
+      .then(ops => {
+        if (Array.isArray(ops)) {
+          setListaOperacoes(ops);
+          if (!operacao) {
+            const ativa = ops.find(o => o.ativa === 1) || ops[0];
+            if (ativa) setOperacao(String(ativa.numero_operacao));
+          }
+        }
+      })
+      .catch(console.error);
+  }, [refreshTrigger]);
+
+  useEffect(() => {
+    if (operacaoAtiva?.numero_operacao) {
+      setOperacao(String(operacaoAtiva.numero_operacao));
+      setPagina(1);
+    }
+  }, [operacaoAtiva?.numero_operacao]);
 
   const fetchSalvamentos = () => {
     setLoading(true);
@@ -103,13 +131,22 @@ export default function ExploradorTab({ temporadaAtiva }) {
           <div>
             <label style={{ color: 'var(--text-muted)' }}>Operação:</label>
             <select
-              value={operacao}
+              value={operacao || (operacaoAtiva?.numero_operacao ? String(operacaoAtiva.numero_operacao) : '10')}
               onChange={(e) => { setOperacao(e.target.value); setPagina(1); }}
               style={{ width: '100%', background: '#080d1a', border: '1px solid var(--border-color)', color: 'white', padding: '0.45rem', borderRadius: '4px' }}
             >
+              {listaOperacoes.length > 0 ? (
+                listaOperacoes.map((op) => (
+                  <option key={op.id} value={String(op.numero_operacao)}>
+                    {op.nome}{op.ativa === 1 ? ' (Ativa)' : ''}
+                  </option>
+                ))
+              ) : (
+                <option value={String(operacaoAtiva?.numero_operacao || 10)}>
+                  {operacaoAtiva?.nome || '10ª Operação Verão 2026/2027'} (Ativa)
+                </option>
+              )}
               <option value="todas">Todas as Operações</option>
-              <option value="10">10ª Operação Verão (2026/2027)</option>
-              <option value="9">9ª Operação Verão (2025/2026 - 854 Salv.)</option>
             </select>
           </div>
 

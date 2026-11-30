@@ -4,6 +4,19 @@
 > **Stack**: Node.js + Express (Backend) · SQLite local (migração direta para PostgreSQL) · React + Vite (Frontend)
 > **Última atualização**: 2026-11-29
 
+## 📋 DECISÃO DE ARQUITETURA — Comparativo Exclusivo de Alta Temporada (Em Branco Fora Dela) e Operação Ativa como Padrão no Explorador e Gráficos — 2026-11-29
+> **Contexto:** Como as séries históricas da 7ª, 8ª e 9ª Operações registram exclusivamente a Alta Temporada, o bloco "Comparativo Acumulado entre Operações" do Consolidado Geral não deve exibir números antes ou fora da Alta Temporada. Além disso, o Explorador Geral e o Painel de Inteligência Climática devem iniciar filtrados pela Operação Ativa definida no modal "Configuração da Operação Verão".
+- **Consolidado Geral (`resumoDiarioService.js`):**
+  - O cálculo do dia comparativo agora parte estritamente de `op.data_inicio_alta` até `op.data_fim_alta` (e não de `op.data_inicio`).
+  - Antes do 1º dia da Alta Temporada (incluindo hoje e toda a Pré-Operação) e na Baixa Temporada, todas as células do comparativo retornam em branco (`''`).
+  - Na Alta Temporada, a 4ª coluna (operação atual) soma estritamente o período `[data_inicio_alta, data_referencia]` para não misturar ocorrências da Pré-Operação.
+- **Explorador Geral (`ExploradorTab.jsx`) e Inteligência Climática (`InteligenciaTab.jsx` + `api.js`):**
+  - Ambos iniciam selecionados automaticamente na **Operação Ativa** (`operacaoAtiva.numero_operacao`, ex: 10ª Op.) e sincronizam em tempo real caso o usuário salve outra operação ativa no modal "Configuração da Operação Verão".
+  - Catálogo de operações no seletor carregado dinamicamente via `/api/operacoes` (10ª, 9ª, 8ª, 7ª + opção "Todas as Operações").
+  - Removido fallback silencioso em `/api/estatisticas` que buscava dados de outra operação quando a operação ativa estava zerada.
+
+---
+
 ## ✅ FEATURE — Ingestão de Prevenções, Água-Viva, Pessoas Encontradas e Óbitos da 7ª Operação (Fechamento do Histórico das 3 Últimas Temporadas) — 2026-11-29
 > **Contexto:** Ingestão dos indicadores diários da 7ª Operação Verão (2023/2024) a partir dos arquivos `7op_pagina86.csv` (Litoral) e `7op_pagina87.csv` (Águas Internas), fechando 100% do histórico das 3 últimas operações (7ª, 8ª e 9ª) no banco relacional e no comparativo diário acumulado.
 - **Litoral (17 balneários - 12 Norte e 5 Sul):** Inseridos 79 dias (16/12/2023 a 03/03/2024).

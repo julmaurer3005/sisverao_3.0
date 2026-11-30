@@ -517,34 +517,47 @@ router.get('/salvamentos', (req, res) => {
 // --- 6. INTELIGÊNCIA CLIMÁTICA E TIPOLOGIA ---
 router.get('/estatisticas', (req, res) => {
   const { temporada, operacao } = req.query;
+  const isTodasOperacoes = operacao === 'todas' || operacao === 'Todas';
+
   let op = null;
-  if (operacao && operacao !== 'todas') {
-    op = db.prepare('SELECT id FROM operacoes WHERE numero_operacao = ? OR id = ? LIMIT 1').get(operacao, operacao);
+  if (operacao && !isTodasOperacoes) {
+    op = db.prepare('SELECT * FROM operacoes WHERE numero_operacao = ? OR id = ? LIMIT 1').get(operacao, operacao);
   }
-  if (!op) {
-    op = db.prepare('SELECT id FROM operacoes WHERE ativa = 1 LIMIT 1').get();
+  if (!op && !isTodasOperacoes) {
+    op = db.prepare('SELECT * FROM operacoes WHERE ativa = 1 LIMIT 1').get();
   }
-  if (!op) {
-    op = db.prepare('SELECT id FROM operacoes ORDER BY id ASC LIMIT 1').get();
+  if (!op && !isTodasOperacoes) {
+    op = db.prepare('SELECT * FROM operacoes ORDER BY numero_operacao DESC LIMIT 1').get();
   }
 
-  // Se a operação ativa não tiver salvamentos (ex: 10ª que recém vai iniciar),
-  // e o usuário não especificou uma operação, verificamos se há dados. Se não houver, pegamos a 9ª para não exibir tela vazia:
-  let opId = op ? op.id : 1;
-  if (!operacao) {
-    const hasSalv = db.prepare('SELECT COUNT(*) as total FROM salvamentos WHERE operacao_id = ?').get(opId);
-    if (!hasSalv || hasSalv.total === 0) {
-      const opWithData = db.prepare('SELECT operacao_id FROM salvamentos LIMIT 1').get();
-      if (opWithData) opId = opWithData.operacao_id;
+  const conditions = [];
+  const params = [];
+
+  if (!isTodasOperacoes && op) {
+    conditions.push('operacao_id = ?');
+    params.push(op.id);
+  }
+
+  if (temporada && temporada !== 'Total' && temporada !== 'Todas') {
+    if (!isTodasOperacoes && op) {
+      const phaseBounds = getPhaseDateBounds(op, temporada);
+      if (phaseBounds) {
+        conditions.push('data_ocorrencia >= ? AND data_ocorrencia <= ?');
+        params.push(phaseBounds.start, phaseBounds.end);
+      } else {
+        conditions.push('temporada = ?');
+        params.push(temporada);
+      }
+    } else {
+      conditions.push('temporada = ?');
+      params.push(temporada);
     }
   }
 
-  let tempClause = '';
-  const params = [opId];
-  if (temporada && temporada !== 'Total' && temporada !== 'Todas') {
-    tempClause = ' AND temporada = ?';
-    params.push(temporada);
-  }
+  const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
+
+  // Total geral para exibição clara de operação vazia
+  const totalSalvamentos = (db.prepare(`SELECT COUNT(*) as total FROM salvamentos ${whereSql}`).get(...params) || {}).total || 0;
 
   // 1. Por Direção do Vento
   const ventos = db.prepare(`
@@ -552,7 +565,7 @@ router.get('/estatisticas', (req, res) => {
       COALESCE(vento_direcao, 'Não Informado') as direcao,
       COUNT(*) as quantidade
     FROM salvamentos
-    WHERE operacao_id = ? ${tempClause}
+    ${whereSql}
     GROUP BY direcao
     ORDER BY quantidade DESC
   `).all(...params);
@@ -564,7 +577,7 @@ router.get('/estatisticas', (req, res) => {
       COUNT(*) as quantidade,
       SUM(CASE WHEN usou_motoaquatica = 1 THEN 1 ELSE 0 END) as com_moto
     FROM salvamentos
-    WHERE operacao_id = ? ${tempClause}
+    ${whereSql}
     GROUP BY bandeira
     ORDER BY quantidade DESC
   `).all(...params);
@@ -587,7 +600,7 @@ router.get('/estatisticas', (req, res) => {
       vitima_sexo,
       COUNT(*) as total
     FROM salvamentos
-    WHERE operacao_id = ? ${tempClause}
+    ${whereSql}
     GROUP BY faixa, vitima_sexo
     ORDER BY total DESC
   `).all(...params);
@@ -605,7 +618,7 @@ router.get('/estatisticas', (req, res) => {
       END as faixa,
       COUNT(*) as total
     FROM salvamentos
-    WHERE operacao_id = ? ${tempClause}
+    ${whereSql}
     GROUP BY faixa
     ORDER BY faixa ASC
   `).all(...params);
@@ -617,12 +630,14 @@ router.get('/estatisticas', (req, res) => {
       COALESCE(grau_afogamento, 0) as grau,
       COUNT(*) as total
     FROM salvamentos
-    WHERE operacao_id = ? ${tempClause}
+    ${whereSql}
     GROUP BY tipo_salvamento, grau
     ORDER BY total DESC
   `).all(...params);
 
   res.json({
+    operacao: op ? { id: op.id, numero_operacao: op.numero_operacao, nome: op.nome } : null,
+    total_salvamentos: totalSalvamentos,
     ventos,
     bandeiras,
     faixa_etaria: faixaEtaria,

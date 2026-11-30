@@ -317,66 +317,147 @@ function getResumoDiarioCompleto(operacaoId, dataRef, temporada) {
     obitos: totAcumNorte.obitos + totAcumSul.obitos + totAcumAI.obitos
   };
 
-  // Comparativo acumulado entre operações: 7ª, 8ª, 9ª e a atual 10ª
-  // Calcula o dia corrido da operação atual (ex: 1º dia, 10º dia, etc.)
-  let diaOperacao = 1;
-  if (op.data_inicio && dataAtual) {
+  // Comparativo acumulado entre operações: 7ª, 8ª, 9ª e a operação atual (ex: 10ª)
+  // Regra de negócio: O histórico (7ª, 8ª e 9ª) contém exclusivamente dados de ALTA TEMPORADA.
+  // Portanto, o comparativo só entra em vigor a partir do 1º dia da Alta Temporada (data_inicio_alta)
+  // até o encerramento da Alta Temporada (data_fim_alta), ficando em branco antes/fora desse período.
+  const inicioAlta = op.data_inicio_alta || op.data_inicio;
+  const fimAlta = op.data_fim_alta || op.data_fim;
+  const tempNorm = String(temporada || 'Total').trim().toLowerCase();
+  const isFaseForaDaAlta = tempNorm === 'pre' || tempNorm === 'pré' || tempNorm === 'baixa';
+
+  let diaAltaTemporada = null;
+  const comparativoAtivo = Boolean(
+    inicioAlta &&
+    dataAtual >= inicioAlta &&
+    (!fimAlta || dataAtual <= fimAlta) &&
+    !isFaseForaDaAlta
+  );
+
+  if (comparativoAtivo) {
     try {
-      const dInicio = new Date(op.data_inicio + 'T00:00:00');
+      const dInicioAlta = new Date(inicioAlta + 'T00:00:00');
       const dAtual = new Date(dataAtual + 'T00:00:00');
-      const diffMs = dAtual - dInicio;
-      const diffDias = Math.floor(diffMs / (1000 * 60 * 60 * 24)) + 1;
-      diaOperacao = diffDias > 0 ? diffDias : 1;
+      const diffDias = Math.round((dAtual - dInicioAlta) / (1000 * 60 * 60 * 24)) + 1;
+      diaAltaTemporada = diffDias >= 1 ? diffDias : null;
     } catch (_) {
-      diaOperacao = 1;
+      diaAltaTemporada = null;
     }
   }
 
-  // Busca se há dados diários comparativos cadastrados para esse dia da operação
-  const histDiarioRows = db.prepare(`
-    SELECT dia_operacao, numero_operacao, litoral, salvamentos, obitos, prevencoes, pessoas_encontradas, agua_viva
-    FROM historico_operacoes_diario
-    WHERE dia_operacao = ?
-  `).all(diaOperacao);
+  let compNorte, compSul, compAI;
 
-  const mapHistDiario = new Map();
-  histDiarioRows.forEach(r => {
-    mapHistDiario.set(`${r.numero_operacao}_${r.litoral}`, r);
-  });
+  if (comparativoAtivo && diaAltaTemporada !== null) {
+    // Busca os acumulados históricos para o N-ésimo dia da Alta Temporada
+    // (Se passar do 90º dia registrado na tabela histórica, usa o teto do 90º dia)
+    const diaBuscaHist = diaAltaTemporada > 90 ? 90 : diaAltaTemporada;
+    const histDiarioRows = db.prepare(`
+      SELECT dia_operacao, numero_operacao, litoral, salvamentos, obitos, prevencoes, pessoas_encontradas, agua_viva
+      FROM historico_operacoes_diario
+      WHERE dia_operacao = ?
+    `).all(diaBuscaHist);
 
-  // Função auxiliar para buscar métrica histórica da 7ª, 8ª, 9ª ou 0 se ainda não inserido
-  const getHistVal = (numOp, lit, metric, fallbackVal = 0) => {
-    const key = `${numOp}_${lit}`;
-    if (mapHistDiario.has(key)) {
-      return mapHistDiario.get(key)[metric] || 0;
-    }
-    return fallbackVal;
-  };
+    const mapHistDiario = new Map();
+    histDiarioRows.forEach(r => {
+      mapHistDiario.set(`${r.numero_operacao}_${r.litoral}`, r);
+    });
 
-  // Montagem do bloco comparativo para Litoral Norte, Sul e Águas Internas
-  // As 4 colunas correspondem estritamente a: 7ª Op, 8ª Op, 9ª Op e 10ª Op (Atual)
-  const compNorte = {
-    salvamentos: [getHistVal(7, 'Norte', 'salvamentos', 0), getHistVal(8, 'Norte', 'salvamentos', 0), getHistVal(9, 'Norte', 'salvamentos', 0), totAcumNorte.salvamentos || 0],
-    obitos: [getHistVal(7, 'Norte', 'obitos', 0), getHistVal(8, 'Norte', 'obitos', 0), getHistVal(9, 'Norte', 'obitos', 0), totAcumNorte.obitos || 0],
-    prevencoes: [getHistVal(7, 'Norte', 'prevencoes', 0).toLocaleString('pt-BR'), getHistVal(8, 'Norte', 'prevencoes', 0).toLocaleString('pt-BR'), getHistVal(9, 'Norte', 'prevencoes', 0).toLocaleString('pt-BR'), (totAcumNorte.prevencoes || 0).toLocaleString('pt-BR')],
-    pessoas_encontradas: [getHistVal(7, 'Norte', 'pessoas_encontradas', 0), getHistVal(8, 'Norte', 'pessoas_encontradas', 0), getHistVal(9, 'Norte', 'pessoas_encontradas', 0), totAcumNorte.pessoas_encontradas || 0],
-    agua_viva: [getHistVal(7, 'Norte', 'agua_viva', 0).toLocaleString('pt-BR'), getHistVal(8, 'Norte', 'agua_viva', 0).toLocaleString('pt-BR'), getHistVal(9, 'Norte', 'agua_viva', 0).toLocaleString('pt-BR'), (totAcumNorte.agua_viva || 0).toLocaleString('pt-BR')]
-  };
+    const getHistVal = (numOp, lit, metric, fallbackVal = 0) => {
+      const key = `${numOp}_${lit}`;
+      if (mapHistDiario.has(key)) {
+        return mapHistDiario.get(key)[metric] || 0;
+      }
+      return fallbackVal;
+    };
 
-  const compSul = {
-    salvamentos: [getHistVal(7, 'Sul', 'salvamentos', 0), getHistVal(8, 'Sul', 'salvamentos', 0), getHistVal(9, 'Sul', 'salvamentos', 0), totAcumSul.salvamentos || 0],
-    obitos: [getHistVal(7, 'Sul', 'obitos', 0), getHistVal(8, 'Sul', 'obitos', 0), getHistVal(9, 'Sul', 'obitos', 0), totAcumSul.obitos || 0],
-    prevencoes: [getHistVal(7, 'Sul', 'prevencoes', 0).toLocaleString('pt-BR'), getHistVal(8, 'Sul', 'prevencoes', 0).toLocaleString('pt-BR'), getHistVal(9, 'Sul', 'prevencoes', 0).toLocaleString('pt-BR'), (totAcumSul.prevencoes || 0).toLocaleString('pt-BR')],
-    pessoas_encontradas: [getHistVal(7, 'Sul', 'pessoas_encontradas', 0), getHistVal(8, 'Sul', 'pessoas_encontradas', 0), getHistVal(9, 'Sul', 'pessoas_encontradas', 0), totAcumSul.pessoas_encontradas || 0],
-    agua_viva: [getHistVal(7, 'Sul', 'agua_viva', 0).toLocaleString('pt-BR'), getHistVal(8, 'Sul', 'agua_viva', 0).toLocaleString('pt-BR'), getHistVal(9, 'Sul', 'agua_viva', 0).toLocaleString('pt-BR'), (totAcumSul.agua_viva || 0).toLocaleString('pt-BR')]
-  };
+    // Calcula o acumulado estrito da Alta Temporada da operação atual (de inicioAlta até dataAtual)
+    // para não misturar ocorrências da Pré-Operação na 4ª coluna do comparativo
+    const indAltaAtualRows = db.prepare(`
+      SELECT
+        b.litoral,
+        SUM(i.prevencoes) as prev,
+        SUM(i.agua_viva) as av,
+        SUM(i.pessoas_encontradas) as pe,
+        SUM(COALESCE(i.obitos_mar, 0) + COALESCE(i.obitos_aguas_internas, 0)) as ob
+      FROM indicadores_diarios i
+      JOIN balnearios b ON b.id = i.balneario_id
+      WHERE i.operacao_id = ? AND i.data_referencia >= ? AND i.data_referencia <= ?
+      GROUP BY b.litoral
+    `).all(op.id, inicioAlta, dataAtual);
 
-  const compAI = {
-    salvamentos: [getHistVal(7, 'AI', 'salvamentos', 0), getHistVal(8, 'AI', 'salvamentos', 0), getHistVal(9, 'AI', 'salvamentos', 0), totAcumAI.salvamentos || 0],
-    obitos: [getHistVal(7, 'AI', 'obitos', 0), getHistVal(8, 'AI', 'obitos', 0), getHistVal(9, 'AI', 'obitos', 0), totAcumAI.obitos || 0],
-    prevencoes: [getHistVal(7, 'AI', 'prevencoes', 0).toLocaleString('pt-BR'), getHistVal(8, 'AI', 'prevencoes', 0).toLocaleString('pt-BR'), getHistVal(9, 'AI', 'prevencoes', 0).toLocaleString('pt-BR'), (totAcumAI.prevencoes || 0).toLocaleString('pt-BR')],
-    pessoas_encontradas: [getHistVal(7, 'AI', 'pessoas_encontradas', 0), getHistVal(8, 'AI', 'pessoas_encontradas', 0), getHistVal(9, 'AI', 'pessoas_encontradas', 0), totAcumAI.pessoas_encontradas || 0]
-  };
+    const salvAltaAtualRows = db.prepare(`
+      SELECT b.litoral, COUNT(*) as qtd
+      FROM salvamentos s
+      JOIN balnearios b ON b.id = s.balneario_id
+      WHERE s.operacao_id = ? AND s.data_ocorrencia >= ? AND s.data_ocorrencia <= ?
+      GROUP BY b.litoral
+    `).all(op.id, inicioAlta, dataAtual);
+
+    const altaAtual = {
+      Norte: { salv: 0, ob: 0, prev: 0, pe: 0, av: 0 },
+      Sul: { salv: 0, ob: 0, prev: 0, pe: 0, av: 0 },
+      AI: { salv: 0, ob: 0, prev: 0, pe: 0, av: 0 }
+    };
+    indAltaAtualRows.forEach(r => {
+      if (altaAtual[r.litoral]) {
+        altaAtual[r.litoral].prev = r.prev || 0;
+        altaAtual[r.litoral].av = r.av || 0;
+        altaAtual[r.litoral].pe = r.pe || 0;
+        altaAtual[r.litoral].ob = r.ob || 0;
+      }
+    });
+    salvAltaAtualRows.forEach(r => {
+      if (altaAtual[r.litoral]) {
+        altaAtual[r.litoral].salv = r.qtd || 0;
+      }
+    });
+
+    compNorte = {
+      salvamentos: [getHistVal(7, 'Norte', 'salvamentos', 0), getHistVal(8, 'Norte', 'salvamentos', 0), getHistVal(9, 'Norte', 'salvamentos', 0), altaAtual.Norte.salv],
+      obitos: [getHistVal(7, 'Norte', 'obitos', 0), getHistVal(8, 'Norte', 'obitos', 0), getHistVal(9, 'Norte', 'obitos', 0), altaAtual.Norte.ob],
+      prevencoes: [getHistVal(7, 'Norte', 'prevencoes', 0).toLocaleString('pt-BR'), getHistVal(8, 'Norte', 'prevencoes', 0).toLocaleString('pt-BR'), getHistVal(9, 'Norte', 'prevencoes', 0).toLocaleString('pt-BR'), altaAtual.Norte.prev.toLocaleString('pt-BR')],
+      pessoas_encontradas: [getHistVal(7, 'Norte', 'pessoas_encontradas', 0), getHistVal(8, 'Norte', 'pessoas_encontradas', 0), getHistVal(9, 'Norte', 'pessoas_encontradas', 0), altaAtual.Norte.pe],
+      agua_viva: [getHistVal(7, 'Norte', 'agua_viva', 0).toLocaleString('pt-BR'), getHistVal(8, 'Norte', 'agua_viva', 0).toLocaleString('pt-BR'), getHistVal(9, 'Norte', 'agua_viva', 0).toLocaleString('pt-BR'), altaAtual.Norte.av.toLocaleString('pt-BR')]
+    };
+
+    compSul = {
+      salvamentos: [getHistVal(7, 'Sul', 'salvamentos', 0), getHistVal(8, 'Sul', 'salvamentos', 0), getHistVal(9, 'Sul', 'salvamentos', 0), altaAtual.Sul.salv],
+      obitos: [getHistVal(7, 'Sul', 'obitos', 0), getHistVal(8, 'Sul', 'obitos', 0), getHistVal(9, 'Sul', 'obitos', 0), altaAtual.Sul.ob],
+      prevencoes: [getHistVal(7, 'Sul', 'prevencoes', 0).toLocaleString('pt-BR'), getHistVal(8, 'Sul', 'prevencoes', 0).toLocaleString('pt-BR'), getHistVal(9, 'Sul', 'prevencoes', 0).toLocaleString('pt-BR'), altaAtual.Sul.prev.toLocaleString('pt-BR')],
+      pessoas_encontradas: [getHistVal(7, 'Sul', 'pessoas_encontradas', 0), getHistVal(8, 'Sul', 'pessoas_encontradas', 0), getHistVal(9, 'Sul', 'pessoas_encontradas', 0), altaAtual.Sul.pe],
+      agua_viva: [getHistVal(7, 'Sul', 'agua_viva', 0).toLocaleString('pt-BR'), getHistVal(8, 'Sul', 'agua_viva', 0).toLocaleString('pt-BR'), getHistVal(9, 'Sul', 'agua_viva', 0).toLocaleString('pt-BR'), altaAtual.Sul.av.toLocaleString('pt-BR')]
+    };
+
+    compAI = {
+      salvamentos: [getHistVal(7, 'AI', 'salvamentos', 0), getHistVal(8, 'AI', 'salvamentos', 0), getHistVal(9, 'AI', 'salvamentos', 0), altaAtual.AI.salv],
+      obitos: [getHistVal(7, 'AI', 'obitos', 0), getHistVal(8, 'AI', 'obitos', 0), getHistVal(9, 'AI', 'obitos', 0), altaAtual.AI.ob],
+      prevencoes: [getHistVal(7, 'AI', 'prevencoes', 0).toLocaleString('pt-BR'), getHistVal(8, 'AI', 'prevencoes', 0).toLocaleString('pt-BR'), getHistVal(9, 'AI', 'prevencoes', 0).toLocaleString('pt-BR'), altaAtual.AI.prev.toLocaleString('pt-BR')],
+      pessoas_encontradas: [getHistVal(7, 'AI', 'pessoas_encontradas', 0), getHistVal(8, 'AI', 'pessoas_encontradas', 0), getHistVal(9, 'AI', 'pessoas_encontradas', 0), altaAtual.AI.pe]
+    };
+  } else {
+    // Fora da Alta Temporada (ex: antes do início ou durante Pré/Baixa Temporada): campos em branco
+    const blank = ['', '', '', ''];
+    compNorte = {
+      salvamentos: blank,
+      obitos: blank,
+      prevencoes: blank,
+      pessoas_encontradas: blank,
+      agua_viva: blank
+    };
+    compSul = {
+      salvamentos: blank,
+      obitos: blank,
+      prevencoes: blank,
+      pessoas_encontradas: blank,
+      agua_viva: blank
+    };
+    compAI = {
+      salvamentos: blank,
+      obitos: blank,
+      prevencoes: blank,
+      pessoas_encontradas: blank
+    };
+  }
 
   // Óbitos por Mês — lidos da tabela obitos_mes_cache (alimentada pela sincronização da planilha)
   // Inicializa com zeros; os valores são preenchidos conforme sincronizações realizadas
@@ -397,11 +478,16 @@ function getResumoDiarioCompleto(operacaoId, dataRef, temporada) {
     console.warn('obitos_mes_cache não disponível:', e.message);
   }
 
+  const anoMatch = (op.nome || '').match(/\d{4}\/\d{4}/);
+  const anoOperacao = anoMatch
+    ? anoMatch[0]
+    : (op.data_inicio && op.data_fim ? `${op.data_inicio.slice(0, 4)}/${op.data_fim.slice(0, 4)}` : '2026/2027');
+
   return {
     operacao_numero: op.numero_operacao,
     operacao_nome: op.nome,
-    ano_operacao: '2026/2027',
-    dia_operacao: diaOperacao,
+    ano_operacao: anoOperacao,
+    dia_operacao: diaAltaTemporada,
     data_referencia: dataAtual,
     
     // Card 1: Consolidado Geral
@@ -427,7 +513,8 @@ function getResumoDiarioCompleto(operacaoId, dataRef, temporada) {
         }
       },
       comparativo: {
-        dia_operacao: diaOperacao,
+        ativo: comparativoAtivo,
+        dia_operacao: diaAltaTemporada,
         rotulos_operacoes: ['7ª Op. Verão', '8ª Op. Verão', '9ª Op. Verão', `${op.numero_operacao || 10}ª Op. Verão`],
         norte: compNorte,
         sul: compSul,

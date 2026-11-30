@@ -1,19 +1,46 @@
 import React, { useState, useEffect } from 'react';
 import { Wind, Flag, Users, Clock, AlertTriangle } from 'lucide-react';
 
-export default function InteligenciaTab({ temporadaAtiva }) {
+export default function InteligenciaTab({ temporadaAtiva, operacaoAtiva, refreshTrigger }) {
+  const [listaOperacoes, setListaOperacoes] = useState([]);
+  const [operacao, setOperacao] = useState(
+    operacaoAtiva?.numero_operacao ? String(operacaoAtiva.numero_operacao) : ''
+  );
   const [temporada, setTemporada] = useState(temporadaAtiva || 'Total');
   const [data, setData] = useState(null);
   const [loading, setLoading] = useState(true);
 
   useEffect(() => {
+    fetch('/api/operacoes')
+      .then(r => r.json())
+      .then(ops => {
+        if (Array.isArray(ops)) {
+          setListaOperacoes(ops);
+          if (!operacao) {
+            const ativa = ops.find(o => o.ativa === 1) || ops[0];
+            if (ativa) setOperacao(String(ativa.numero_operacao));
+          }
+        }
+      })
+      .catch(console.error);
+  }, [refreshTrigger]);
+
+  useEffect(() => {
+    if (operacaoAtiva?.numero_operacao) {
+      setOperacao(String(operacaoAtiva.numero_operacao));
+    }
+  }, [operacaoAtiva?.numero_operacao]);
+
+  useEffect(() => {
     setLoading(true);
-    fetch(`/api/estatisticas?temporada=${temporada}`)
+    const params = new URLSearchParams({ temporada });
+    if (operacao) params.append('operacao', operacao);
+    fetch(`/api/estatisticas?${params.toString()}`)
       .then(r => r.json())
       .then(res => setData(res))
       .catch(console.error)
       .finally(() => setLoading(false));
-  }, [temporada]);
+  }, [operacao, temporada, refreshTrigger]);
 
   if (loading && !data) {
     return <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>Calculando estatísticas de inteligência climática...</div>;
@@ -27,7 +54,7 @@ export default function InteligenciaTab({ temporadaAtiva }) {
 
   return (
     <div>
-      {/* Seletor de Temporada para os Gráficos */}
+      {/* Seletor de Operação e Temporada para os Gráficos */}
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1.5rem', flexWrap: 'wrap', gap: '1rem' }}>
         <div>
           <h2 style={{ fontFamily: 'var(--font-heading)', fontSize: '1.35rem', color: 'white' }}>
@@ -38,21 +65,45 @@ export default function InteligenciaTab({ temporadaAtiva }) {
           </p>
         </div>
 
-        <div className="season-btn-group">
-          {[
-            { id: 'Total', label: 'Operação Completa' },
-            { id: 'Pre', label: 'Pré-Operação' },
-            { id: 'Alta', label: 'Alta Temporada' },
-            { id: 'Baixa', label: 'Baixa Temporada' }
-          ].map((t) => (
-            <button
-              key={t.id}
-              className={`season-btn ${temporada === t.id ? 'active' : ''}`}
-              onClick={() => setTemporada(t.id)}
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.75rem', flexWrap: 'wrap' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontSize: '0.82rem' }}>
+            <label style={{ color: 'var(--text-muted)', fontWeight: 600 }}>Operação:</label>
+            <select
+              value={operacao || (operacaoAtiva?.numero_operacao ? String(operacaoAtiva.numero_operacao) : '10')}
+              onChange={(e) => setOperacao(e.target.value)}
+              style={{ background: '#080d1a', border: '1px solid var(--border-color)', color: 'white', padding: '0.45rem 0.65rem', borderRadius: '4px', fontSize: '0.82rem' }}
             >
-              {t.label}
-            </button>
-          ))}
+              {listaOperacoes.length > 0 ? (
+                listaOperacoes.map((op) => (
+                  <option key={op.id} value={String(op.numero_operacao)}>
+                    {op.nome}{op.ativa === 1 ? ' (Ativa)' : ''}
+                  </option>
+                ))
+              ) : (
+                <option value={String(operacaoAtiva?.numero_operacao || 10)}>
+                  {operacaoAtiva?.nome || '10ª Operação Verão 2026/2027'} (Ativa)
+                </option>
+              )}
+              <option value="todas">Todas as Operações</option>
+            </select>
+          </div>
+
+          <div className="season-btn-group">
+            {[
+              { id: 'Total', label: 'Operação Completa' },
+              { id: 'Pre', label: 'Pré-Operação' },
+              { id: 'Alta', label: 'Alta Temporada' },
+              { id: 'Baixa', label: 'Baixa Temporada' }
+            ].map((t) => (
+              <button
+                key={t.id}
+                className={`season-btn ${temporada === t.id ? 'active' : ''}`}
+                onClick={() => setTemporada(t.id)}
+              >
+                {t.label}
+              </button>
+            ))}
+          </div>
         </div>
       </div>
 
@@ -66,7 +117,11 @@ export default function InteligenciaTab({ temporadaAtiva }) {
             Salvamentos por Direção do Vento
           </h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
-            {ventos.map((v) => {
+            {ventos.length === 0 ? (
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', padding: '1rem 0', textAlign: 'center' }}>
+                Nenhum salvamento registrado para a operação/fase selecionada.
+              </div>
+            ) : ventos.map((v) => {
               const pct = ((v.quantidade / totalVentos) * 100).toFixed(1);
               return (
                 <div key={v.direcao} style={{ fontSize: '0.82rem' }}>
@@ -98,7 +153,13 @@ export default function InteligenciaTab({ temporadaAtiva }) {
               </tr>
             </thead>
             <tbody>
-              {bandeiras.map((b) => (
+              {bandeiras.length === 0 ? (
+                <tr>
+                  <td colSpan="3" style={{ textAlign: 'center', padding: '1rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+                    Nenhum salvamento registrado para a operação/fase selecionada.
+                  </td>
+                </tr>
+              ) : bandeiras.map((b) => (
                 <tr key={b.bandeira}>
                   <td>
                     <span className={`badge ${
@@ -126,7 +187,11 @@ export default function InteligenciaTab({ temporadaAtiva }) {
             Distribuição por Faixa Horária (Picos de Afogamento)
           </h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-            {faixa_horaria.map((h) => {
+            {faixa_horaria.length === 0 ? (
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', padding: '1rem 0', textAlign: 'center' }}>
+                Nenhum salvamento registrado para a operação/fase selecionada.
+              </div>
+            ) : faixa_horaria.map((h) => {
               const pct = ((h.total / totalHoras) * 100).toFixed(1);
               const isPeak = h.faixa.includes('14:31') || h.faixa.includes('16:31');
               return (
@@ -153,7 +218,11 @@ export default function InteligenciaTab({ temporadaAtiva }) {
             Tipologia de Ocorrência & Graus Médicos
           </h3>
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.5rem', fontSize: '0.85rem' }}>
-            {tipos.map((t, idx) => (
+            {tipos.length === 0 ? (
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', padding: '1rem 0', textAlign: 'center' }}>
+                Nenhum salvamento registrado para a operação/fase selecionada.
+              </div>
+            ) : tipos.map((t, idx) => (
               <div key={idx} style={{ display: 'flex', justifyContent: 'space-between', padding: '0.5rem', background: 'rgba(255,255,255,0.03)', borderRadius: '4px' }}>
                 <span>
                   <strong>{t.tipo_salvamento}</strong>
