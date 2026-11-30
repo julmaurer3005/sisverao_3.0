@@ -4,6 +4,29 @@
 > **Stack**: Node.js + Express (Backend) · SQLite local (migração direta para PostgreSQL) · React + Vite (Frontend)
 > **Última atualização**: 2026-11-29
 
+## ✅ FEATURE — Ingestão do Histórico de Salvamentos das 7ª, 8ª e 9ª Operações — 2026-11-29
+> **Contexto:** Importação completa dos salvamentos das 3 últimas temporadas para alimentar o comparativo histórico diário e acumulado de salvamentos da 10ª Operação Verão.
+- **7ª Operação Verão (2023/2024):** 872 salvamentos e 2.119 atuações de guarda-vidas vinculadas (1:N). Mapeamento específico da estrutura antiga (`USO DO JET`, `\\\`, 6 colunas funcionais, ausência de colunas meteorológicas).
+- **8ª Operação Verão (2024/2025):** 903 salvamentos e 2.214 atuações de guarda-vidas vinculadas. Mapeamento da nova estrutura (`USOU MOTO`, `nº oco`, colunas de clima e 15 funcionais). Deduplicada a ocorrência nº 6560 existente duas vezes no CSV original.
+- **9ª Operação Verão (2025/2026):** 853 salvamentos e 2.185 atuações de guarda-vidas vinculadas. Deduplicada a ocorrência nº 7293 existente duas vezes no CSV original.
+- **10ª Operação Verão (2026/2027):** Mantida ativa (`ativa = 1`) e 100% zerada (0 salvamentos), pronta para os novos dados da temporada 2026/2027.
+- **Mapeamento de Balneários:** 100% dos 2.628 salvamentos (872 + 903 + 853) associados com sucesso aos 84 balneários cadastrados na base (0 registros não-mapeados).
+- **Comparativo Diário Acumulado:** Tabela `historico_operacoes_diario` populada com 810 registros (90 dias x 3 litorais x 3 operações), alimentando as colunas da 7ª, 8ª e 9ª no Card Consolidado do Resumo Diário.
+- **Correção técnica:** Corrigida chamada `node:sqlite` para evitar binding de `undefined` como parâmetro no serviço de resumo diário.
+
+---
+
+## ✅ FEATURE — Quadro de Óbitos por Mês alimentado pela Planilha Google Sheets — 2026-11-29
+> **Contexto:** O Card Consolidado Diário exibia os óbitos por mês (dez, jan, fev) hardcoded ou via query interna de salvamentos. O usuário solicitou que esses números viessem da planilha oficial Google Sheets (MORTE MAR + MORTE DOCE somados), segregados pelo mês da data de snapshot da planilha.
+- **Tabela `obitos_mes_cache`** criada em `schema.js` com chave única `(operacao_id, mes, ano)`. Permite upsert a cada sincronização da planilha.
+- **`planilhaDivulgacaoService.js`** agora faz upsert na `obitos_mes_cache` após cada fetch bem-sucedido, usando o mês/ano da coluna `data` da planilha (formato `DD/MM/YYYY`).
+- **`resumoDiarioService.js`** lê `obitos_mes_cache` em vez de fazer query em `salvamentos`. Retorna `mes_novembro`, `mes_dezembro`, `mes_janeiro`, `mes_fevereiro`, `mes_marco`, `mes_abril` (todos zeráveis).
+- **`api.js`** enriquece o response de `/planilha-divulgacao` com `obitos_por_mes` para debug.
+- **Timeout** do fetch da planilha aumentado de 6s para 15s (Google Sheets pode demorar em redes lentas).
+- **Build**: ✓ 0 erros · Tabela validada via `PRAGMA table_info` · Sincronização testada (online) com upsert confirmado no SQLite.
+
+💡 **Padrão:** A cada sincronização da planilha (botão "Sincronizar Planilha" no frontend), o mês atual recebe o snapshot. No fim de cada mês, o valor fica "congelado" automaticamente (o mês muda, novo registro é criado). Histórico por mês preservado.
+
 ## 🎯 FEATURE — Comparativo do Resumo Diário Atualizado para as 4 Operações (7ª, 8ª, 9ª e Atual 10ª) com Dados Zerados — 2026-11-29
 > **Contexto:** No bloco comparativo do Cartaz Consolidado Oficial (Imagem 1), o cabeçalho exibia as operações 6ª a 9ª com valores estáticos antigos. A chefia estabeleceu que o comparativo deve acompanhar a operação atual (10ª Op.) e as últimas 3 operações (7ª, 8ª, 9ª e 10ª), comparando os dados acumulados até o mesmo dia da operação (ex: 10º dia), e que enquanto esses dados diários históricos não forem inseridos, todos os campos devem permanecer zerados.
 - **Ponto chave:**

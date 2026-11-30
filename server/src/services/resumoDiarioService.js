@@ -8,7 +8,7 @@ const { getPhaseDateBounds } = require('./phaseHelper');
  * 3. Águas Internas Atendimentos do Dia (13 BBMs) [Verde]
  */
 function getResumoDiarioCompleto(operacaoId, dataRef, temporada) {
-  const op = db.prepare('SELECT * FROM operacoes WHERE id = ? LIMIT 1').get(operacaoId) ||
+  const op = (operacaoId ? db.prepare('SELECT * FROM operacoes WHERE id = ? LIMIT 1').get(operacaoId) : null) ||
              db.prepare('SELECT * FROM operacoes WHERE ativa = 1 LIMIT 1').get();
 
   const dataAtual = dataRef || new Date().toISOString().split('T')[0];
@@ -378,20 +378,24 @@ function getResumoDiarioCompleto(operacaoId, dataRef, temporada) {
     pessoas_encontradas: [getHistVal(7, 'AI', 'pessoas_encontradas', 0), getHistVal(8, 'AI', 'pessoas_encontradas', 0), getHistVal(9, 'AI', 'pessoas_encontradas', 0), totAcumAI.pessoas_encontradas || 0]
   };
 
-  // Óbitos por Mês acumulados (zerados se ainda não houver lançamentos)
-  const obitosMes = db.prepare(`
-    SELECT 
-      strftime('%m', data_ocorrencia) as mes_num,
-      COUNT(*) as total
-    FROM salvamentos
-    WHERE operacao_id = ? AND tipo_salvamento LIKE '%MORTE%'
-    GROUP BY mes_num
-  `).all(op.id);
-
-  const mesesMap = { '12': 0, '01': 0, '02': 0, '03': 0 };
-  obitosMes.forEach(m => {
-    if (mesesMap[m.mes_num] !== undefined) mesesMap[m.mes_num] = m.total;
-  });
+  // Óbitos por Mês — lidos da tabela obitos_mes_cache (alimentada pela sincronização da planilha)
+  // Inicializa com zeros; os valores são preenchidos conforme sincronizações realizadas
+  const mesesMap = { '11': 0, '12': 0, '01': 0, '02': 0, '03': 0, '04': 0 };
+  try {
+    const obitosCacheRows = db.prepare(`
+      SELECT mes, ano, obitos_doce, obitos_salgada, obitos_total
+      FROM obitos_mes_cache
+      WHERE operacao_id = ?
+    `).all(op.id);
+    obitosCacheRows.forEach(r => {
+      if (mesesMap[r.mes] !== undefined) {
+        mesesMap[r.mes] = r.obitos_total || 0;
+      }
+    });
+  } catch (e) {
+    // Tabela pode ainda não existir em instâncias antigas; silencia o erro
+    console.warn('obitos_mes_cache não disponível:', e.message);
+  }
 
   return {
     operacao_numero: op.numero_operacao,
@@ -432,9 +436,12 @@ function getResumoDiarioCompleto(operacaoId, dataRef, temporada) {
       obitos: {
         mar: (totAcumNorte.obitos || 0) + (totAcumSul.obitos || 0),
         aguas_internas: totAcumAI.obitos || 0,
+        mes_novembro: mesesMap['11'],
         mes_dezembro: mesesMap['12'],
         mes_janeiro: mesesMap['01'],
-        mes_fevereiro: mesesMap['02']
+        mes_fevereiro: mesesMap['02'],
+        mes_marco: mesesMap['03'],
+        mes_abril: mesesMap['04']
       }
     },
 

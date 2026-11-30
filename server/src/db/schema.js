@@ -172,6 +172,20 @@ function initSchema() {
       updated_at TEXT
     );
 
+    -- 11. Cache de Óbitos por Mês (alimentado pela sincronização da planilha Google Sheets)
+    CREATE TABLE IF NOT EXISTS obitos_mes_cache (
+      id INTEGER PRIMARY KEY AUTOINCREMENT,
+      operacao_id INTEGER NOT NULL REFERENCES operacoes(id),
+      mes TEXT NOT NULL,              -- '11', '12', '01', '02', '03', '04'
+      ano INTEGER NOT NULL,
+      obitos_doce INTEGER DEFAULT 0,
+      obitos_salgada INTEGER DEFAULT 0,
+      obitos_total INTEGER DEFAULT 0,
+      data_snapshot TEXT,
+      updated_at TEXT,
+      UNIQUE(operacao_id, mes, ano)
+    );
+
     -- Índices para alta performance em relatórios e filtros
     CREATE INDEX IF NOT EXISTS idx_salvamentos_data ON salvamentos(operacao_id, data_ocorrencia);
     CREATE INDEX IF NOT EXISTS idx_salvamentos_temporada ON salvamentos(operacao_id, temporada);

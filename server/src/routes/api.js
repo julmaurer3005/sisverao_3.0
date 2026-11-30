@@ -360,6 +360,21 @@ router.get('/resumo-diario-completo', (req, res) => {
 router.get('/planilha-divulgacao', async (req, res) => {
   try {
     const resultado = await fetchPlanilhaDivulgacao();
+
+    // Enriquece o response com os óbitos por mês do cache
+    try {
+      const op = db.prepare('SELECT id FROM operacoes WHERE ativa = 1 LIMIT 1').get();
+      if (op) {
+        const obitosMes = db.prepare(`
+          SELECT mes, ano, obitos_doce, obitos_salgada, obitos_total
+          FROM obitos_mes_cache
+          WHERE operacao_id = ?
+          ORDER BY ano, mes
+        `).all(op.id);
+        resultado.obitos_por_mes = obitosMes;
+      }
+    } catch (_) {}
+
     res.json(resultado);
   } catch (err) {
     res.status(500).json({ success: false, error: err.message });

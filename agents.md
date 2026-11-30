@@ -27,12 +27,13 @@ Regras: anuncie após atualizar ("📝 Dev log atualizado — [resumo]"); faça 
 ---
 
 ## Status Atual
-_Última atualização: 2026-10-20 por Antigravity (Gemini 3.8 Flash)_
+_Última atualização: 2026-11-29 por Antigravity (Gemini 3.8 Flash)_
 
 ## Em Andamento
-- Validação e testes pelo usuário do MVP Fullstack rodando em http://localhost:3000.
+- Próximo passo: Ingestão de Prevenções, Água-Viva e Pessoas Encontradas das operações anteriores para consolidação completa do comparativo.
 
 ## Concluído
+- [Antigravity] 2026-11-29 — Ingestão histórica completa de salvamentos das últimas 3 operações (7ª com 872 salvamentos, 8ª com 903 salvamentos e 9ª com 853 salvamentos) com 6.513 atuações de guarda-vidas (1:N), mapeamento 100% compatível com os 84 balneários e cálculo do comparativo diário acumulado (`historico_operacoes_diario`) preservando a 10ª Operação Verão 2026/2027 zerada e ativa.
 - [Antigravity] 2026-10-20 — Validação e leitura da planilha Google Sheets com os 854 salvamentos da 9ª Operação Verão.
 - [Antigravity] 2026-10-20 — Configuração das instruções da IA, memória de projeto (`AGENTS.md`) e Dev Log automático (`dev-log.md`).
 - [Antigravity] 2026-10-20 — Atualização completa do PRD ([prd_e_especifica_o_t_cnica_mvp_sisver_o.md](file:///c:/Users/USER/Desktop/sisverao/prd_e_especifica_o_t_cnica_mvp_sisver_o.md)) com suporte à segregação de Alta/Baixa Temporada, integração conceitual com e193 e especificação do algoritmo Smart Text Parser (colagem inteligente).

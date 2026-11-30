@@ -22,7 +22,7 @@ const SHEET_CSV_URL = 'https://docs.google.com/spreadsheets/d/1FPeSDlMxwN8A4pKmy
  */
 async function fetchPlanilhaDivulgacao() {
   try {
-    const response = await fetch(SHEET_CSV_URL, { signal: AbortSignal.timeout(6000) });
+    const response = await fetch(SHEET_CSV_URL, { signal: AbortSignal.timeout(15000) });
     if (!response.ok) {
       throw new Error(`Erro ao acessar planilha Google Sheets: status ${response.status}`);
     }
@@ -127,6 +127,45 @@ async function fetchPlanilhaDivulgacao() {
       );
     } catch (e) {
       console.warn('Erro ao salvar cache da planilha no SQLite:', e.message);
+    }
+
+    // Upsert de óbitos por mês na tabela obitos_mes_cache
+    // A planilha tem apenas um snapshot acumulado; usamos a data da planilha para identificar o mês
+    try {
+      const dataStr = dados.data_planilha; // formato "DD/MM/YYYY"
+      if (dataStr && dataStr.match(/^\d{2}\/\d{2}\/\d{4}$/)) {
+        const [dd, mm, yyyy] = dataStr.split('/');
+        const mesStr = mm;    // ex: '11', '12', '01'
+        const anoNum = parseInt(yyyy, 10);
+        const obitosTotalMes = (dados.obitos_doce_total || 0) + (dados.obitos_salgada_total || 0);
+
+        // Busca operação ativa para vincular ao cache
+        const opAtiva = db.prepare('SELECT id FROM operacoes WHERE ativa = 1 LIMIT 1').get();
+        if (opAtiva) {
+          db.prepare(`
+            INSERT INTO obitos_mes_cache (operacao_id, mes, ano, obitos_doce, obitos_salgada, obitos_total, data_snapshot, updated_at)
+            VALUES (?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(operacao_id, mes, ano) DO UPDATE SET
+              obitos_doce = excluded.obitos_doce,
+              obitos_salgada = excluded.obitos_salgada,
+              obitos_total = excluded.obitos_total,
+              data_snapshot = excluded.data_snapshot,
+              updated_at = excluded.updated_at
+          `).run(
+            opAtiva.id,
+            mesStr,
+            anoNum,
+            dados.obitos_doce_total || 0,
+            dados.obitos_salgada_total || 0,
+            obitosTotalMes,
+            dataStr,
+            dados.updated_at
+          );
+          console.log(`✅ Óbitos por mês atualizados: ${mesStr}/${anoNum} — doce=${dados.obitos_doce_total} salgada=${dados.obitos_salgada_total} total=${obitosTotalMes}`);
+        }
+      }
+    } catch (e) {
+      console.warn('Erro ao salvar obitos_mes_cache:', e.message);
     }
 
     return { success: true, fonte: 'online', dados };
