@@ -4,6 +4,16 @@
 > **Stack**: Node.js + Express (Backend) · SQLite local (migração direta para PostgreSQL) · React + Vite (Frontend)
 > **Última atualização**: 2026-11-29
 
+## ✅ FEATURE — Ingestão de Prevenções, Água-Viva, Pessoas Encontradas e Óbitos da 9ª Operação — 2026-11-29
+> **Contexto:** Importação dos indicadores diários da 9ª Operação Verão (2025/2026) separados por Litoral (Página 98) e Águas Internas (Página 99), alimentando a tabela `indicadores_diarios` e o comparativo acumulado diário em `historico_operacoes_diario`.
+- **Litoral (17 balneários - 12 Norte e 5 Sul):** 449.529 prevenções, 124.722 lesões por águas-vivas, 1.163 pessoas encontradas e 1 óbito no mar ao longo de 64 dias (20/12/2025 a 21/02/2026).
+- **Águas Internas (59 balneários):** 51.242 prevenções, 0 águas-vivas (não há registros em AI), 27 pessoas encontradas e 0 óbitos ao longo de 64 dias.
+- **Totais Gerais da 9ª Operação Ingeridos:** 500.771 prevenções, 124.722 águas-vivas, 1.190 pessoas encontradas e 1 óbito (4.864 registros criados em `indicadores_diarios`).
+- **Mapeamento de Balneários:** 100% dos 17 balneários litorâneos e 59 de águas internas associados aos seus respectivos IDs no banco, incluindo inserção de `PRAINHA DA LAGOA` (Capão da Canoa - 9º BBM) e ajuste de litoral para `AI` em `LAGOA BARROS` e `LAGOA CERQUINHA`.
+- **Comparativo Atualizado:** `historico_operacoes_diario` atualizado para todos os 90 dias da 9ª Operação (Norte, Sul e AI), permitindo comparação acumulada precisa no Card Consolidado Oficial.
+
+---
+
 ## ✅ FEATURE — Ingestão do Histórico de Salvamentos das 7ª, 8ª e 9ª Operações — 2026-11-29
 > **Contexto:** Importação completa dos salvamentos das 3 últimas temporadas para alimentar o comparativo histórico diário e acumulado de salvamentos da 10ª Operação Verão.
 - **7ª Operação Verão (2023/2024):** 872 salvamentos e 2.119 atuações de guarda-vidas vinculadas (1:N). Mapeamento específico da estrutura antiga (`USO DO JET`, `\\\`, 6 colunas funcionais, ausência de colunas meteorológicas).

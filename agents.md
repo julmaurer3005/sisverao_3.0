@@ -30,9 +30,10 @@ Regras: anuncie após atualizar ("📝 Dev log atualizado — [resumo]"); faça 
 _Última atualização: 2026-11-29 por Antigravity (Gemini 3.8 Flash)_
 
 ## Em Andamento
-- Próximo passo: Ingestão de Prevenções, Água-Viva e Pessoas Encontradas das operações anteriores para consolidação completa do comparativo.
+- Próximo passo: Recebimento e ingestão das planilhas de Prevenções, Água-Viva e Pessoas Encontradas das 7ª e 8ª Operações Verão.
 
 ## Concluído
+- [Antigravity] 2026-11-29 — Ingestão histórica de Prevenções, Água-Viva, Pessoas Encontradas e Óbitos da 9ª Operação Verão (4.864 registros diários em `indicadores_diarios` e 90 dias atualizados no comparativo `historico_operacoes_diario`) com segregação precisa entre 17 balneários do Litoral (Página 98) e 59 de Águas Internas (Página 99).
 - [Antigravity] 2026-11-29 — Ingestão histórica completa de salvamentos das últimas 3 operações (7ª com 872 salvamentos, 8ª com 903 salvamentos e 9ª com 853 salvamentos) com 6.513 atuações de guarda-vidas (1:N), mapeamento 100% compatível com os 84 balneários e cálculo do comparativo diário acumulado (`historico_operacoes_diario`) preservando a 10ª Operação Verão 2026/2027 zerada e ativa.
 - [Antigravity] 2026-10-20 — Validação e leitura da planilha Google Sheets com os 854 salvamentos da 9ª Operação Verão.
 - [Antigravity] 2026-10-20 — Configuração das instruções da IA, memória de projeto (`AGENTS.md`) e Dev Log automático (`dev-log.md`).
