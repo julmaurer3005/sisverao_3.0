@@ -202,17 +202,17 @@ async function fetchPlanilhaDivulgacao() {
       }
     } catch (_) {}
 
-    // Fallback final com os números fornecidos na planilha
+    // Fallback final com os números padrão zerados da operação
     return {
       success: true,
       fonte: 'padrao',
       dados: {
-        obitos_doce_total: 42,
+        obitos_doce_total: 0,
         obitos_doce_monitorada: 0,
-        obitos_doce_nao_monitorada: 42,
-        obitos_salgada_total: 6,
-        obitos_salgada_monitorada: 1,
-        obitos_salgada_nao_monitorada: 5,
+        obitos_doce_nao_monitorada: 0,
+        obitos_salgada_total: 0,
+        obitos_salgada_monitorada: 0,
+        obitos_salgada_nao_monitorada: 0,
         guaritas_norte: 199,
         guaritas_sul: 29,
         guaritas_ai: 43,

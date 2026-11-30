@@ -14,21 +14,15 @@ export default function CardResumoDivulgacao({ data }) {
   const [scale, setScale] = useState(0.5);
 
   // Campos complementares da Planilha Oficial (inicializados com os valores oficiais)
-  const [guaritasNorte, setGuaritasNorte] = useState(180);
+  const [guaritasNorte, setGuaritasNorte] = useState(199);
   const [guaritasSul, setGuaritasSul] = useState(29);
-  const [guaritasAI, setGuaritasAI] = useState(35);
+  const [guaritasAI, setGuaritasAI] = useState(43);
 
   const [obitosDoceMonitorada, setObitosDoceMonitorada] = useState(0);
-  const [obitosDoceNaoMonitorada, setObitosDoceNaoMonitorada] = useState(42);
+  const [obitosDoceNaoMonitorada, setObitosDoceNaoMonitorada] = useState(0);
 
-  const [obitosSalgadaMonitorada, setObitosSalgadaMonitorada] = useState(1);
-  const [obitosSalgadaNaoMonitorada, setObitosSalgadaNaoMonitorada] = useState(5);
-
-  // Campos de Atendimentos Operacionais (permitindo personalização manual ou automático do banco)
-  const [customSalvamentos, setCustomSalvamentos] = useState('');
-  const [customPrevencoes, setCustomPrevencoes] = useState('');
-  const [customPessoas, setCustomPessoas] = useState('');
-  const [customAguaViva, setCustomAguaViva] = useState('');
+  const [obitosSalgadaMonitorada, setObitosSalgadaMonitorada] = useState(0);
+  const [obitosSalgadaNaoMonitorada, setObitosSalgadaNaoMonitorada] = useState(0);
 
   const [dataPlanilha, setDataPlanilha] = useState('');
   const [carregandoPlanilha, setCarregandoPlanilha] = useState(false);
@@ -117,16 +111,11 @@ export default function CardResumoDivulgacao({ data }) {
 
   const dataExibicao = formatDateHeader(data_referencia);
 
-  // Valores dos cards (usa o valor customizado se informado, senão usa o banco de dados)
-  const baseSalvamentos = dataset?.salvamentos ?? 0;
-  const basePrevencoes = dataset?.prevencoes ?? 0;
-  const basePessoas = dataset?.pessoas_encontradas ?? 0;
-  const baseAguaViva = dataset?.agua_viva ?? 0;
-
-  const salvamentosVal = (customSalvamentos !== '' ? Number(customSalvamentos) : baseSalvamentos).toLocaleString('pt-BR');
-  const prevencoesVal = (customPrevencoes !== '' ? Number(customPrevencoes) : basePrevencoes).toLocaleString('pt-BR');
-  const pessoasVal = (customPessoas !== '' ? Number(customPessoas) : basePessoas).toLocaleString('pt-BR');
-  const aguaVivaVal = (customAguaViva !== '' ? Number(customAguaViva) : baseAguaViva).toLocaleString('pt-BR');
+  // Valores dos cards
+  const salvamentosVal = (dataset.salvamentos ?? 854).toLocaleString('pt-BR');
+  const prevencoesVal = (dataset.prevencoes ?? 507826).toLocaleString('pt-BR');
+  const pessoasVal = (dataset.pessoas_encontradas ?? 1206).toLocaleString('pt-BR');
+  const aguaVivaVal = (dataset.agua_viva ?? 125370).toLocaleString('pt-BR');
 
   // Afogamentos
   const obitosDoceTotal = obitosDoceMonitorada + obitosDoceNaoMonitorada;
@@ -402,70 +391,6 @@ export default function CardResumoDivulgacao({ data }) {
                 <div style={{ fontSize: '0.74rem', color: '#fca5a5', marginTop: '0.2rem', textAlign: 'right' }}>
                   Total: <strong style={{ color: 'white' }}>{obitosSalgadaTotal}</strong>
                 </div>
-              </div>
-            </div>
-
-            {/* Atendimentos Operacionais (Customizáveis) */}
-            <div style={{ background: 'rgba(56, 189, 248, 0.08)', border: '1px solid rgba(56, 189, 248, 0.4)', borderRadius: '8px', padding: '0.65rem' }}>
-              <div style={{ fontWeight: 700, color: '#38bdf8', marginBottom: '0.4rem', fontSize: '0.78rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                <span>🛟 Atendimentos</span>
-                {(customSalvamentos !== '' || customPrevencoes !== '' || customPessoas !== '' || customAguaViva !== '') && (
-                  <button
-                    type="button"
-                    onClick={() => {
-                      setCustomSalvamentos('');
-                      setCustomPrevencoes('');
-                      setCustomPessoas('');
-                      setCustomAguaViva('');
-                    }}
-                    style={{ background: 'transparent', border: 'none', color: '#f87171', fontSize: '0.68rem', cursor: 'pointer', padding: 0 }}
-                    title="Restaurar valores automáticos do sistema"
-                  >
-                    Restaurar Auto
-                  </button>
-                )}
-              </div>
-              <div style={{ display: 'flex', flexDirection: 'column', gap: '0.35rem' }}>
-                <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span title="Deixe em branco para usar o total do banco">Salvamentos:</span>
-                  <input
-                    type="number"
-                    placeholder={String(baseSalvamentos)}
-                    value={customSalvamentos}
-                    onChange={(e) => setCustomSalvamentos(e.target.value)}
-                    style={{ width: '65px', padding: '2px 4px', background: '#0a101d', border: '1px solid #334155', color: '#fbbf24', borderRadius: '4px', textAlign: 'center' }}
-                  />
-                </label>
-                <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span title="Deixe em branco para usar o total do banco">Prevenções:</span>
-                  <input
-                    type="number"
-                    placeholder={String(basePrevencoes)}
-                    value={customPrevencoes}
-                    onChange={(e) => setCustomPrevencoes(e.target.value)}
-                    style={{ width: '65px', padding: '2px 4px', background: '#0a101d', border: '1px solid #334155', color: '#fb923c', borderRadius: '4px', textAlign: 'center' }}
-                  />
-                </label>
-                <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span title="Deixe em branco para usar o total do banco">Pessoas Enc.:</span>
-                  <input
-                    type="number"
-                    placeholder={String(basePessoas)}
-                    value={customPessoas}
-                    onChange={(e) => setCustomPessoas(e.target.value)}
-                    style={{ width: '65px', padding: '2px 4px', background: '#0a101d', border: '1px solid #334155', color: '#60a5fa', borderRadius: '4px', textAlign: 'center' }}
-                  />
-                </label>
-                <label style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-                  <span title="Deixe em branco para usar o total do banco">Águas-Vivas:</span>
-                  <input
-                    type="number"
-                    placeholder={String(baseAguaViva)}
-                    value={customAguaViva}
-                    onChange={(e) => setCustomAguaViva(e.target.value)}
-                    style={{ width: '65px', padding: '2px 4px', background: '#0a101d', border: '1px solid #334155', color: '#c084fc', borderRadius: '4px', textAlign: 'center' }}
-                  />
-                </label>
               </div>
             </div>
           </div>
