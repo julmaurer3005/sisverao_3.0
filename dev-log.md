@@ -4,6 +4,25 @@
 > **Stack**: Node.js + Express (Backend) · SQLite local (migração direta para PostgreSQL) · React + Vite (Frontend)
 > **Última atualização**: 2026-11-29
 
+## ✅ FEATURE — Ingestão de Prevenções, Água-Viva, Pessoas Encontradas e Óbitos da 8ª Operação + Ajustes no Card Redes Sociais — 2026-11-29
+> **Contexto:** Ingestão dos indicadores diários da 8ª Operação Verão (2024/2025) a partir dos arquivos enviados pelo usuário (`8op_pagina96.csv` e `8op_pagina97.csv`), integrando 79 dias de histórico (21/12/2024 a 09/03/2025) no banco e adicionando flexibilidade total de customização no Card de Redes Sociais.
+- **Litoral (17 balneários - 12 Norte e 5 Sul):** Inseridos 79 dias com mapeamento da coluna `data` na coluna 0 e índices deslocados (Prevenções: 1..17, Água-Viva: 19..35, Pessoas Encontradas: 37..53, Óbitos Mar: 55..71).
+- **Águas Internas (59 balneários):** Inseridos 79 dias (Prevenções: 1..59, Pessoas Encontradas: 61..119, Óbitos AI: 121..179).
+- **Totais Gerais da 8ª Operação Ingeridos:**
+  - 541.558 prevenções (388.461 Norte, 76.678 Sul, 76.419 AI)
+  - 104.987 lesões por águas-vivas (93.641 Norte, 11.346 Sul, 0 AI)
+  - 1.459 pessoas encontradas (1.303 Norte, 87 Sul, 69 AI)
+  - 2 óbitos (1 Mar em Torres, 1 AI em Rebello)
+  - 6.004 registros gravados em `indicadores_diarios`.
+- **Comparativo Acumulado Diário (`historico_operacoes_diario`):** Atualizado para todos os 90 dias com os 903 salvamentos preservados e todos os novos indicadores somados por litoral.
+- **Card Redes Sociais (`CardResumoDivulgacao.jsx`):**
+  - Adicionado bloco "🛟 Atendimentos" no painel "Ajustar Campos" para permitir personalização manual dos números de Salvamentos, Ações Preventivas, Pessoas Encontradas e Águas-Vivas (com placeholder exibindo o valor real do banco).
+  - Adicionado botão "Restaurar Auto" para resetar qualquer sobrescrita e voltar ao cálculo automático do sistema.
+  - Atualizados os valores iniciais de guaritas para 180 (Norte), 29 (Sul) e 35 (Águas Internas).
+  - Build do Vite validado com 100% de sucesso.
+
+---
+
 ## ✅ FEATURE — Ingestão de Prevenções, Água-Viva, Pessoas Encontradas e Óbitos da 9ª Operação — 2026-11-29
 > **Contexto:** Importação dos indicadores diários da 9ª Operação Verão (2025/2026) separados por Litoral (Página 98) e Águas Internas (Página 99), alimentando a tabela `indicadores_diarios` e o comparativo acumulado diário em `historico_operacoes_diario`.
 - **Litoral (17 balneários - 12 Norte e 5 Sul):** 449.529 prevenções, 124.722 lesões por águas-vivas, 1.163 pessoas encontradas e 1 óbito no mar ao longo de 64 dias (20/12/2025 a 21/02/2026).
