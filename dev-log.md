@@ -4,7 +4,18 @@
 > **Stack**: Node.js + Express (Backend) · SQLite local (migração direta para PostgreSQL) · React + Vite (Frontend)
 > **Última atualização**: 2026-11-29
 
-## ✅ FEATURE — Ingestão de Prevenções, Água-Viva, Pessoas Encontradas e Óbitos da 8ª Operação + Ajustes no Card Redes Sociais — 2026-11-29
+## 🔄 CORREÇÃO — Reversão de Customização e Garantia de Dados Zerados no Card Redes Sociais — 2026-11-29
+> **Contexto:** Os números de óbitos (42 em água doce e 6 em água salgada) exibidos anteriormente eram apenas um exemplo de outra operação utilizado em testes. O usuário esclareceu que para a operação atual os dados devem estar zerados, refletindo com fidelidade a planilha oficial Google Sheets.
+- **Card Redes Sociais (`CardResumoDivulgacao.jsx`):**
+  - Revertidas adições não solicitadas (`customSalvamentos`, `customPrevencoes`, etc.), mantendo a integração estrita com a planilha Google Sheets e o banco de dados.
+  - Inicialização de estados de óbitos (`obitosDoceMonitorada`, `obitosDoceNaoMonitorada`, `obitosSalgadaMonitorada`, `obitosSalgadaNaoMonitorada`) corrigida para `0`.
+- **Serviço de Divulgação (`planilhaDivulgacaoService.js`):**
+  - Fallback padrão corrigido para todos os óbitos zerados (`0`), garantindo que tanto online quanto em fallback os óbitos permaneçam zerados.
+  - Sincronização direta com a planilha oficial Google Sheets (`MORTE DOCE`, `MORTE MAR`, `GUARITAS ATIVADAS`) preservada integralmente.
+
+---
+
+## ✅ FEATURE — Ingestão de Prevenções, Água-Viva, Pessoas Encontradas e Óbitos da 8ª Operação — 2026-11-29
 > **Contexto:** Ingestão dos indicadores diários da 8ª Operação Verão (2024/2025) a partir dos arquivos enviados pelo usuário (`8op_pagina96.csv` e `8op_pagina97.csv`), integrando 79 dias de histórico (21/12/2024 a 09/03/2025) no banco e adicionando flexibilidade total de customização no Card de Redes Sociais.
 - **Litoral (17 balneários - 12 Norte e 5 Sul):** Inseridos 79 dias com mapeamento da coluna `data` na coluna 0 e índices deslocados (Prevenções: 1..17, Água-Viva: 19..35, Pessoas Encontradas: 37..53, Óbitos Mar: 55..71).
 - **Águas Internas (59 balneários):** Inseridos 79 dias (Prevenções: 1..59, Pessoas Encontradas: 61..119, Óbitos AI: 121..179).
