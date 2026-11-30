@@ -1,9 +1,28 @@
 import React, { useState, useEffect } from 'react';
-import { Search, Filter, Download, ChevronLeft, ChevronRight, Eye } from 'lucide-react';
+import { Search, Filter, Download, ChevronLeft, ChevronRight, Eye, Pencil, Trash2, Save, Plus, X, RefreshCw, AlertTriangle } from 'lucide-react';
 
-export default function ExploradorTab({ temporadaAtiva, operacaoAtiva, refreshTrigger }) {
+const TIPOS_SALVAMENTO_PADRAO = [
+  'RESGATE',
+  'AFOGAMENTO COM RECUPERAÇÃO EM ÁGUA SALGADA',
+  'AFOGAMENTO COM RECUPERAÇÃO EM ÁGUA DOCE',
+  'AFOGAMENTO SEGUIDO DE MORTE EM ÁGUA SALGADA',
+  'AFOGAMENTO SEGUIDO DE MORTE EM ÁGUA DOCE'
+];
+
+const inputStyle = {
+  width: '100%',
+  background: '#080d1a',
+  border: '1px solid var(--border-color)',
+  color: 'white',
+  padding: '0.45rem',
+  borderRadius: '4px',
+  fontSize: '0.83rem'
+};
+
+export default function ExploradorTab({ temporadaAtiva, operacaoAtiva, refreshTrigger, onDataChanged }) {
   const [salvamentos, setSalvamentos] = useState([]);
   const [listaOperacoes, setListaOperacoes] = useState([]);
+  const [listaBalnearios, setListaBalnearios] = useState([]);
   const [total, setTotal] = useState(0);
   const [pagina, setPagina] = useState(1);
   const [paginas, setPaginas] = useState(1);
@@ -23,8 +42,16 @@ export default function ExploradorTab({ temporadaAtiva, operacaoAtiva, refreshTr
   const [dataInicio, setDataInicio] = useState('');
   const [dataFim, setDataFim] = useState('');
 
-  // Ocorrência selecionada para visualização modal
+  // Modais: Detalhes, Edição e Exclusão
   const [selectedOco, setSelectedOco] = useState(null);
+  const [editForm, setEditForm] = useState(null);
+  const [editLoading, setEditLoading] = useState(false);
+  const [editSaving, setEditSaving] = useState(false);
+  const [editError, setEditError] = useState(null);
+  const [fetchingClimaEdit, setFetchingClimaEdit] = useState(false);
+
+  const [deletingOco, setDeletingOco] = useState(null);
+  const [deleteLoading, setDeleteLoading] = useState(false);
 
   // Carrega catálogo de operações e sincroniza quando a operação ativa mudar no modal de configuração
   useEffect(() => {
@@ -48,6 +75,137 @@ export default function ExploradorTab({ temporadaAtiva, operacaoAtiva, refreshTr
       setPagina(1);
     }
   }, [operacaoAtiva?.numero_operacao]);
+
+  const ensureBalneariosLoaded = () => {
+    if (listaBalnearios.length > 0) return;
+    fetch('/api/balnearios')
+      .then(r => r.json())
+      .then(b => {
+        if (Array.isArray(b)) setListaBalnearios(b);
+      })
+      .catch(console.error);
+  };
+
+  const handleOpenDetails = (s) => {
+    setSelectedOco(s);
+    fetch(`/api/salvamentos/${s.id}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(full => {
+        if (full && full.id === s.id) setSelectedOco(full);
+      })
+      .catch(console.error);
+  };
+
+  const handleOpenEdit = (s) => {
+    setSelectedOco(null);
+    setEditError(null);
+    ensureBalneariosLoaded();
+    setEditLoading(true);
+    setEditForm({
+      ...s,
+      bandeira: (s.bandeira || 'AMARELA').toUpperCase(),
+      usou_motoaquatica: Boolean(s.usou_motoaquatica),
+      grau_afogamento: s.grau_afogamento ?? '',
+      vitima_idade: s.vitima_idade ?? '',
+      temperatura_c: s.temperatura_c ?? '',
+      guarda_vidas: s.guarda_vidas || [],
+      recalcular_temporada: false
+    });
+
+    fetch(`/api/salvamentos/${s.id}`)
+      .then(r => (r.ok ? r.json() : null))
+      .then(full => {
+        if (full) {
+          setEditForm({
+            ...full,
+            bandeira: (full.bandeira || 'AMARELA').toUpperCase(),
+            usou_motoaquatica: Boolean(full.usou_motoaquatica),
+            grau_afogamento: full.grau_afogamento ?? '',
+            vitima_idade: full.vitima_idade ?? '',
+            temperatura_c: full.temperatura_c ?? '',
+            guarda_vidas: Array.isArray(full.guarda_vidas) ? full.guarda_vidas : [],
+            recalcular_temporada: false
+          });
+        }
+      })
+      .catch(console.error)
+      .finally(() => setEditLoading(false));
+  };
+
+  const handleSaveEdit = async (e) => {
+    e.preventDefault();
+    if (!editForm) return;
+    setEditSaving(true);
+    setEditError(null);
+    try {
+      const res = await fetch(`/api/salvamentos/${editForm.id}`, {
+        method: 'PUT',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify(editForm)
+      });
+      const payload = await res.json();
+      if (!res.ok || !payload.success) {
+        setEditError(payload.error || 'Erro ao salvar alterações.');
+        return;
+      }
+      setEditForm(null);
+      fetchSalvamentos();
+      if (onDataChanged) onDataChanged();
+    } catch (err) {
+      setEditError('Erro de conexão ao salvar: ' + err.message);
+    } finally {
+      setEditSaving(false);
+    }
+  };
+
+  const handleAtualizarClimaEdit = async () => {
+    if (!editForm) return;
+    const balnSel = listaBalnearios.find(b => String(b.id) === String(editForm.balneario_id));
+    const cid = balnSel?.cidade || editForm.cidade || editForm.praia || 'Tramandaí';
+    setFetchingClimaEdit(true);
+    try {
+      const res = await fetch(`/api/clima?cidade=${encodeURIComponent(cid)}`);
+      const data = await res.json();
+      if (data.success && data.clima) {
+        setEditForm(prev => ({
+          ...prev,
+          temperatura_c: data.clima.temperatura_c,
+          condicao_clima: data.clima.condicao_clima,
+          vento_direcao: data.clima.vento_direcao
+        }));
+      }
+    } catch (err) {
+      console.error(err);
+    } finally {
+      setFetchingClimaEdit(false);
+    }
+  };
+
+  const handleConfirmDelete = async () => {
+    if (!deletingOco) return;
+    setDeleteLoading(true);
+    try {
+      const res = await fetch(`/api/salvamentos/${deletingOco.id}`, { method: 'DELETE' });
+      const payload = await res.json();
+      if (!res.ok || !payload.success) {
+        alert(payload.error || 'Erro ao excluir registro.');
+        return;
+      }
+      const eraUltimoDaPagina = salvamentos.length === 1 && pagina > 1;
+      setDeletingOco(null);
+      setSelectedOco(null);
+      if (eraUltimoDaPagina) {
+        setPagina(p => Math.max(1, p - 1));
+      } else {
+        fetchSalvamentos();
+      }
+      if (onDataChanged) onDataChanged();
+    } catch (err) {
+      alert('Erro ao excluir registro: ' + err.message);
+    } finally {
+      setDeleteLoading(false);
+    }
+  };
 
   const fetchSalvamentos = () => {
     setLoading(true);
@@ -282,13 +440,32 @@ export default function ExploradorTab({ temporadaAtiva, operacaoAtiva, refreshTr
                     {s.usou_motoaquatica ? <span className="badge badge-moto">Sim</span> : <span style={{ color: 'var(--text-dim)' }}>Não</span>}
                   </td>
                   <td>
-                    <button
-                      className="btn-secondary"
-                      style={{ padding: '0.25rem 0.5rem', fontSize: '0.75rem' }}
-                      onClick={() => setSelectedOco(s)}
-                    >
-                      <Eye size={12} /> Detalhes
-                    </button>
+                    <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center', flexWrap: 'nowrap' }}>
+                      <button
+                        className="btn-secondary"
+                        style={{ padding: '0.25rem 0.5rem', fontSize: '0.75rem' }}
+                        onClick={() => handleOpenDetails(s)}
+                        title="Visualizar detalhes completos da ocorrência"
+                      >
+                        <Eye size={12} /> Detalhes
+                      </button>
+                      <button
+                        className="btn-secondary"
+                        style={{ padding: '0.25rem 0.5rem', fontSize: '0.75rem', borderColor: 'rgba(255, 183, 3, 0.45)', color: '#fbbf24' }}
+                        onClick={() => handleOpenEdit(s)}
+                        title="Editar registro da ocorrência"
+                      >
+                        <Pencil size={12} /> Editar
+                      </button>
+                      <button
+                        className="btn-secondary"
+                        style={{ padding: '0.25rem 0.5rem', fontSize: '0.75rem', borderColor: 'rgba(239, 68, 68, 0.45)', color: '#f87171' }}
+                        onClick={() => setDeletingOco(s)}
+                        title="Excluir registro da ocorrência"
+                      >
+                        <Trash2 size={12} /> Excluir
+                      </button>
+                    </div>
                   </td>
                 </tr>
               ))
@@ -322,10 +499,10 @@ export default function ExploradorTab({ temporadaAtiva, operacaoAtiva, refreshTr
         </div>
       </div>
 
-      {/* Modal de Detalhes da Ocorrência */}
+      {/* 1. Modal de Detalhes da Ocorrência */}
       {selectedOco && (
         <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.75)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1000, padding: '1rem' }}>
-          <div className="form-card" style={{ maxWidth: '600px', width: '100%', maxHeight: '90vh', overflowY: 'auto' }}>
+          <div className="form-card" style={{ maxWidth: '620px', width: '100%', maxHeight: '90vh', overflowY: 'auto' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem' }}>
               <h3 style={{ fontFamily: 'var(--font-heading)', color: 'white' }}>
                 Ocorrência #{selectedOco.num_ocorrencia} — {selectedOco.tipo_salvamento}
@@ -334,12 +511,28 @@ export default function ExploradorTab({ temporadaAtiva, operacaoAtiva, refreshTr
             </div>
 
             <div style={{ fontSize: '0.85rem', lineHeight: '1.6', display: 'flex', flexDirection: 'column', gap: '0.75rem' }}>
-              <div><strong>Data / Horário:</strong> {selectedOco.data_ocorrencia} às {selectedOco.hora_ocorrencia} (Fase: {selectedOco.temporada} Temporada)</div>
+              <div><strong>Data / Horário:</strong> {selectedOco.data_ocorrencia} às {selectedOco.hora_ocorrencia} (Fase: {selectedOco.temporada === 'Pre' ? 'Pré-Operação' : `${selectedOco.temporada} Temporada`})</div>
               <div><strong>Guarita:</strong> {selectedOco.codigo_guarita} — {selectedOco.praia}, {selectedOco.cidade} ({selectedOco.bbm} / {selectedOco.ciagv})</div>
               <div><strong>Vítima:</strong> {selectedOco.vitima_nome} ({selectedOco.vitima_sexo}, {selectedOco.vitima_idade || 'Idade não informada'})</div>
-              <div><strong>Bandeira:</strong> {selectedOco.bandeira} | <strong>Motoaquática:</strong> {selectedOco.usou_motoaquatica ? 'Sim' : 'Não'}</div>
+              <div><strong>Bandeira:</strong> {selectedOco.bandeira} | <strong>Motoaquática:</strong> {selectedOco.usou_motoaquatica ? 'Sim' : 'Não'}{selectedOco.grau_afogamento ? ` | Grau: ${selectedOco.grau_afogamento}` : ''}</div>
               <div><strong>Condições Climáticas:</strong> {selectedOco.temperatura_c ? `${selectedOco.temperatura_c}°C` : 'N/I'} — {selectedOco.condicao_clima || 'N/I'} (Vento: {selectedOco.vento_direcao || 'N/I'})</div>
-              
+
+              {Array.isArray(selectedOco.guarda_vidas) && selectedOco.guarda_vidas.length > 0 && (
+                <div style={{ marginTop: '0.25rem' }}>
+                  <div style={{ fontWeight: 700, color: '#48cae4', marginBottom: '0.35rem' }}>
+                    Guarda-Vidas que Atuaram ({selectedOco.guarda_vidas.length}):
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.3rem' }}>
+                    {selectedOco.guarda_vidas.map((gv, i) => (
+                      <div key={gv.id || i} style={{ background: 'rgba(0, 150, 199, 0.1)', padding: '0.35rem 0.6rem', borderRadius: '4px', fontSize: '0.8rem', display: 'flex', justifyContent: 'space-between' }}>
+                        <span><strong>{gv.posto || 'G.V.'}:</strong> {gv.nome || 'Não informado'}</span>
+                        <span style={{ color: 'var(--text-muted)', fontFamily: 'var(--font-mono)' }}>ID: {gv.id_funcional}</span>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+              )}
+
               {selectedOco.historico_ocorrencia && (
                 <div style={{ marginTop: '0.5rem', background: 'rgba(0,0,0,0.3)', padding: '0.75rem', borderRadius: 'var(--radius-sm)' }}>
                   <div style={{ fontWeight: 700, color: 'var(--cbm-yellow)', marginBottom: '0.25rem' }}>Histórico Relatado:</div>
@@ -348,8 +541,446 @@ export default function ExploradorTab({ temporadaAtiva, operacaoAtiva, refreshTr
               )}
             </div>
 
-            <div style={{ marginTop: '1.5rem', textAlign: 'right' }}>
+            <div style={{ marginTop: '1.5rem', display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '0.5rem', flexWrap: 'wrap' }}>
+              <div style={{ display: 'flex', gap: '0.5rem' }}>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{ borderColor: 'rgba(255, 183, 3, 0.45)', color: '#fbbf24' }}
+                  onClick={() => handleOpenEdit(selectedOco)}
+                >
+                  <Pencil size={14} /> Editar Registro
+                </button>
+                <button
+                  type="button"
+                  className="btn-secondary"
+                  style={{ borderColor: 'rgba(239, 68, 68, 0.45)', color: '#f87171' }}
+                  onClick={() => setDeletingOco(selectedOco)}
+                >
+                  <Trash2 size={14} /> Excluir Registro
+                </button>
+              </div>
               <button className="btn-secondary" onClick={() => setSelectedOco(null)}>Fechar</button>
+            </div>
+          </div>
+        </div>
+      )}
+
+      {/* 2. Modal de Edição de Registro */}
+      {editForm && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.8)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1100, padding: '1rem' }}>
+          <div className="form-card" style={{ maxWidth: '720px', width: '100%', maxHeight: '92vh', overflowY: 'auto', border: '1px solid rgba(255, 183, 3, 0.35)' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '1rem', borderBottom: '1px solid var(--border-color)', paddingBottom: '0.75rem' }}>
+              <h3 style={{ fontFamily: 'var(--font-heading)', color: 'white', display: 'flex', alignItems: 'center', gap: '0.5rem', margin: 0 }}>
+                <Pencil size={18} color="var(--cbm-yellow)" />
+                Editar Ocorrência #{editForm.num_ocorrencia}
+              </h3>
+              <button type="button" onClick={() => setEditForm(null)} style={{ background: 'none', border: 'none', color: 'var(--text-muted)', cursor: 'pointer' }}>
+                <X size={20} />
+              </button>
+            </div>
+
+            {editError && (
+              <div style={{ background: 'rgba(239, 68, 68, 0.15)', border: '1px solid #ef4444', color: '#fca5a5', padding: '0.65rem 0.9rem', borderRadius: '6px', marginBottom: '1rem', fontSize: '0.83rem' }}>
+                {editError}
+              </div>
+            )}
+
+            {editLoading ? (
+              <div style={{ padding: '1.5rem', textAlign: 'center', color: 'var(--text-muted)' }}>Carregando dados completos do registro...</div>
+            ) : (
+              <form onSubmit={handleSaveEdit} style={{ display: 'flex', flexDirection: 'column', gap: '1rem', fontSize: '0.82rem' }}>
+                {/* Bloco 1: Identificação e Local */}
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(145px, 1fr))', gap: '0.75rem' }}>
+                  <div>
+                    <label style={{ color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Nº Registro:</label>
+                    <input
+                      type="number"
+                      required
+                      value={editForm.num_ocorrencia ?? ''}
+                      onChange={(e) => setEditForm({ ...editForm, num_ocorrencia: e.target.value })}
+                      style={inputStyle}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Data:</label>
+                    <input
+                      type="date"
+                      required
+                      value={editForm.data_ocorrencia || ''}
+                      onChange={(e) => setEditForm({ ...editForm, data_ocorrencia: e.target.value, recalcular_temporada: true })}
+                      style={inputStyle}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Horário:</label>
+                    <input
+                      type="time"
+                      required
+                      value={editForm.hora_ocorrencia || ''}
+                      onChange={(e) => setEditForm({ ...editForm, hora_ocorrencia: e.target.value })}
+                      style={inputStyle}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Fase / Temporada:</label>
+                    <select
+                      value={editForm.temporada || 'Alta'}
+                      onChange={(e) => setEditForm({ ...editForm, temporada: e.target.value, recalcular_temporada: false })}
+                      style={inputStyle}
+                    >
+                      <option value="Pre">Pré-Operação</option>
+                      <option value="Alta">Alta Temporada</option>
+                      <option value="Baixa">Baixa Temporada</option>
+                    </select>
+                  </div>
+                </div>
+
+                <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: '0.75rem' }}>
+                  <div>
+                    <label style={{ color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Balneário / Praia:</label>
+                    <select
+                      value={editForm.balneario_id || ''}
+                      onChange={(e) => setEditForm({ ...editForm, balneario_id: parseInt(e.target.value, 10) })}
+                      style={inputStyle}
+                    >
+                      {listaBalnearios.length > 0 ? (
+                        listaBalnearios.map((b) => (
+                          <option key={b.id} value={b.id}>
+                            {b.nome} — {b.cidade} ({b.bbm})
+                          </option>
+                        ))
+                      ) : (
+                        <option value={editForm.balneario_id || ''}>
+                          {editForm.praia} — {editForm.cidade}
+                        </option>
+                      )}
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Guarita:</label>
+                    <input
+                      type="text"
+                      value={editForm.codigo_guarita || ''}
+                      onChange={(e) => setEditForm({ ...editForm, codigo_guarita: e.target.value })}
+                      placeholder="Ex: LN150 ou S/N"
+                      style={inputStyle}
+                    />
+                  </div>
+                  <div>
+                    <label style={{ color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Bandeira:</label>
+                    <select
+                      value={(editForm.bandeira || 'AMARELA').toUpperCase()}
+                      onChange={(e) => setEditForm({ ...editForm, bandeira: e.target.value })}
+                      style={inputStyle}
+                    >
+                      <option value="VERDE">VERDE</option>
+                      <option value="AMARELA">AMARELA</option>
+                      <option value="VERMELHA">VERMELHA</option>
+                      <option value="PRETA">PRETA</option>
+                      <option value="NÃO HAVIA">NÃO HAVIA</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Bloco 2: Tipologia, Grau e Motoaquática */}
+                <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: '0.75rem' }}>
+                  <div>
+                    <label style={{ color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Tipo de Salvamento:</label>
+                    <select
+                      value={editForm.tipo_salvamento || 'RESGATE'}
+                      onChange={(e) => setEditForm({ ...editForm, tipo_salvamento: e.target.value })}
+                      style={inputStyle}
+                    >
+                      {!TIPOS_SALVAMENTO_PADRAO.includes(editForm.tipo_salvamento) && editForm.tipo_salvamento && (
+                        <option value={editForm.tipo_salvamento}>{editForm.tipo_salvamento}</option>
+                      )}
+                      {TIPOS_SALVAMENTO_PADRAO.map((tipo) => (
+                        <option key={tipo} value={tipo}>{tipo}</option>
+                      ))}
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Grau de Afogamento:</label>
+                    <select
+                      value={editForm.grau_afogamento ?? ''}
+                      onChange={(e) => setEditForm({ ...editForm, grau_afogamento: e.target.value })}
+                      style={inputStyle}
+                    >
+                      <option value="">Sem Grau</option>
+                      <option value="1">Grau 1</option>
+                      <option value="2">Grau 2</option>
+                      <option value="3">Grau 3</option>
+                      <option value="4">Grau 4</option>
+                      <option value="5">Grau 5</option>
+                      <option value="6">Grau 6</option>
+                    </select>
+                  </div>
+                  <div>
+                    <label style={{ color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Motoaquática:</label>
+                    <select
+                      value={editForm.usou_motoaquatica ? '1' : '0'}
+                      onChange={(e) => setEditForm({ ...editForm, usou_motoaquatica: e.target.value === '1' })}
+                      style={inputStyle}
+                    >
+                      <option value="0">Não utilizada</option>
+                      <option value="1">Sim (Utilizada)</option>
+                    </select>
+                  </div>
+                </div>
+
+                {/* Bloco 3: Dados da Vítima */}
+                <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '0.85rem' }}>
+                  <div style={{ fontWeight: 700, color: '#ffb703', marginBottom: '0.5rem' }}>Dados da Vítima</div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr 1.5fr 0.8fr', gap: '0.65rem' }}>
+                    <div>
+                      <label style={{ color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Nome da Vítima:</label>
+                      <input
+                        type="text"
+                        value={editForm.vitima_nome || ''}
+                        onChange={(e) => setEditForm({ ...editForm, vitima_nome: e.target.value })}
+                        style={inputStyle}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Sexo:</label>
+                      <select
+                        value={editForm.vitima_sexo || 'Não Informado'}
+                        onChange={(e) => setEditForm({ ...editForm, vitima_sexo: e.target.value })}
+                        style={inputStyle}
+                      >
+                        <option value="M">M</option>
+                        <option value="F">F</option>
+                        <option value="Não Informado">Não Informado</option>
+                      </select>
+                    </div>
+                    <div>
+                      <label style={{ color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Idade:</label>
+                      <input
+                        type="number"
+                        value={editForm.vitima_idade ?? ''}
+                        onChange={(e) => setEditForm({ ...editForm, vitima_idade: e.target.value })}
+                        style={inputStyle}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Naturalidade:</label>
+                      <input
+                        type="text"
+                        value={editForm.vitima_naturalidade || ''}
+                        onChange={(e) => setEditForm({ ...editForm, vitima_naturalidade: e.target.value })}
+                        style={inputStyle}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>UF:</label>
+                      <input
+                        type="text"
+                        maxLength={2}
+                        value={editForm.vitima_uf || ''}
+                        onChange={(e) => setEditForm({ ...editForm, vitima_uf: e.target.value.toUpperCase() })}
+                        style={inputStyle}
+                      />
+                    </div>
+                  </div>
+                </div>
+
+                {/* Bloco 4: Clima */}
+                <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '0.85rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+                    <span style={{ fontWeight: 700, color: '#48cae4' }}>Condições Climáticas</span>
+                    <button
+                      type="button"
+                      onClick={handleAtualizarClimaEdit}
+                      disabled={fetchingClimaEdit}
+                      className="btn-secondary"
+                      style={{ padding: '0.2rem 0.55rem', fontSize: '0.73rem' }}
+                    >
+                      <RefreshCw size={12} className={fetchingClimaEdit ? 'spin' : ''} />
+                      {fetchingClimaEdit ? 'Consultando...' : 'Atualizar Clima'}
+                    </button>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.5fr 1.2fr', gap: '0.65rem' }}>
+                    <div>
+                      <label style={{ color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Temperatura (°C):</label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        value={editForm.temperatura_c ?? ''}
+                        onChange={(e) => setEditForm({ ...editForm, temperatura_c: e.target.value })}
+                        style={inputStyle}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Condição do Clima:</label>
+                      <input
+                        type="text"
+                        value={editForm.condicao_clima || ''}
+                        onChange={(e) => setEditForm({ ...editForm, condicao_clima: e.target.value })}
+                        placeholder="Ex: céu limpo, nublado"
+                        style={inputStyle}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Direção do Vento:</label>
+                      <select
+                        value={editForm.vento_direcao || ''}
+                        onChange={(e) => setEditForm({ ...editForm, vento_direcao: e.target.value })}
+                        style={inputStyle}
+                      >
+                        <option value="">Não Informado</option>
+                        <option value="Nordeste">Nordeste (NE)</option>
+                        <option value="Leste">Leste (L)</option>
+                        <option value="Sudeste">Sudeste (SE)</option>
+                        <option value="Sul">Sul (S)</option>
+                        <option value="Sudoeste">Sudoeste (SO)</option>
+                        <option value="Oeste">Oeste (O)</option>
+                        <option value="Noroeste">Noroeste (NO)</option>
+                        <option value="Norte">Norte (N)</option>
+                      </select>
+                    </div>
+                  </div>
+                </div>
+
+                {/* Bloco 5: Guarda-Vidas Atuantes (1:N) */}
+                <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '0.85rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.5rem' }}>
+                    <span style={{ fontWeight: 700, color: '#2ec4b6' }}>
+                      Guarda-Vidas Atuantes ({editForm.guarda_vidas?.length || 0})
+                    </span>
+                    <button
+                      type="button"
+                      className="btn-secondary"
+                      style={{ padding: '0.2rem 0.55rem', fontSize: '0.73rem' }}
+                      onClick={() =>
+                        setEditForm({
+                          ...editForm,
+                          guarda_vidas: [...(editForm.guarda_vidas || []), { posto: 'G.V.', nome: '', id_funcional: '' }]
+                        })
+                      }
+                    >
+                      <Plus size={12} /> Adicionar GV
+                    </button>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                    {(editForm.guarda_vidas || []).map((gv, idx) => (
+                      <div key={idx} style={{ display: 'grid', gridTemplateColumns: '1fr 2fr 1.2fr auto', gap: '0.5rem', alignItems: 'center' }}>
+                        <input
+                          type="text"
+                          placeholder="Posto/Grad (ex: SD, GVC)"
+                          value={gv.posto || ''}
+                          onChange={(e) => {
+                            const next = [...editForm.guarda_vidas];
+                            next[idx] = { ...next[idx], posto: e.target.value };
+                            setEditForm({ ...editForm, guarda_vidas: next });
+                          }}
+                          style={inputStyle}
+                        />
+                        <input
+                          type="text"
+                          placeholder="Nome do Guarda-Vidas"
+                          value={gv.nome || ''}
+                          onChange={(e) => {
+                            const next = [...editForm.guarda_vidas];
+                            next[idx] = { ...next[idx], nome: e.target.value };
+                            setEditForm({ ...editForm, guarda_vidas: next });
+                          }}
+                          style={inputStyle}
+                        />
+                        <input
+                          type="text"
+                          placeholder="ID Funcional"
+                          value={gv.id_funcional || ''}
+                          onChange={(e) => {
+                            const next = [...editForm.guarda_vidas];
+                            next[idx] = { ...next[idx], id_funcional: e.target.value };
+                            setEditForm({ ...editForm, guarda_vidas: next });
+                          }}
+                          style={inputStyle}
+                        />
+                        <button
+                          type="button"
+                          onClick={() => {
+                            const next = editForm.guarda_vidas.filter((_, i) => i !== idx);
+                            setEditForm({ ...editForm, guarda_vidas: next });
+                          }}
+                          style={{ background: 'rgba(239, 68, 68, 0.15)', border: '1px solid rgba(239, 68, 68, 0.4)', color: '#f87171', borderRadius: '4px', padding: '0.4rem', cursor: 'pointer' }}
+                          title="Remover Guarda-Vidas"
+                        >
+                          <X size={14} />
+                        </button>
+                      </div>
+                    ))}
+                  </div>
+                </div>
+
+                {/* Bloco 6: Histórico */}
+                <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '0.85rem' }}>
+                  <label style={{ color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Histórico da Ocorrência:</label>
+                  <textarea
+                    rows={3}
+                    value={editForm.historico_ocorrencia || ''}
+                    onChange={(e) => setEditForm({ ...editForm, historico_ocorrencia: e.target.value })}
+                    style={{ ...inputStyle, resize: 'vertical' }}
+                  />
+                </div>
+
+                {/* Rodapé de Ações */}
+                <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.65rem', marginTop: '0.5rem', borderTop: '1px solid var(--border-color)', paddingTop: '0.85rem' }}>
+                  <button type="button" className="btn-secondary" onClick={() => setEditForm(null)}>
+                    Cancelar
+                  </button>
+                  <button type="submit" className="btn-primary" disabled={editSaving}>
+                    <Save size={15} />
+                    {editSaving ? 'Salvando...' : 'Salvar Alterações'}
+                  </button>
+                </div>
+              </form>
+            )}
+          </div>
+        </div>
+      )}
+
+      {/* 3. Modal de Confirmação de Exclusão */}
+      {deletingOco && (
+        <div style={{ position: 'fixed', inset: 0, background: 'rgba(0,0,0,0.8)', backdropFilter: 'blur(4px)', display: 'flex', alignItems: 'center', justifyContent: 'center', zIndex: 1200, padding: '1rem' }}>
+          <div className="form-card" style={{ maxWidth: '460px', width: '100%', border: '1px solid rgba(239, 68, 68, 0.5)' }}>
+            <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', color: '#f87171', marginBottom: '0.75rem' }}>
+              <AlertTriangle size={22} />
+              <h3 style={{ fontFamily: 'var(--font-heading)', margin: 0, color: 'white' }}>
+                Confirmar Exclusão de Registro
+              </h3>
+            </div>
+
+            <p style={{ fontSize: '0.88rem', color: '#cbd5e1', lineHeight: 1.5, marginBottom: '1rem' }}>
+              Deseja realmente excluir a ocorrência <strong>#{deletingOco.num_ocorrencia}</strong>? Esta ação removerá o registro e o vínculo dos guarda-vidas atuantes de forma permanente.
+            </p>
+
+            <div style={{ background: 'rgba(0,0,0,0.35)', padding: '0.7rem 0.85rem', borderRadius: '6px', fontSize: '0.82rem', color: 'var(--text-muted)', marginBottom: '1.25rem', lineHeight: 1.5 }}>
+              <div><strong style={{ color: 'white' }}>Vítima:</strong> {deletingOco.vitima_nome}</div>
+              <div><strong style={{ color: 'white' }}>Data/Hora:</strong> {deletingOco.data_ocorrencia} às {deletingOco.hora_ocorrencia}</div>
+              <div><strong style={{ color: 'white' }}>Local:</strong> {deletingOco.praia} — {deletingOco.cidade} (Guarita {deletingOco.codigo_guarita})</div>
+            </div>
+
+            <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '0.6rem' }}>
+              <button
+                type="button"
+                className="btn-secondary"
+                disabled={deleteLoading}
+                onClick={() => setDeletingOco(null)}
+              >
+                Cancelar
+              </button>
+              <button
+                type="button"
+                className="btn-primary"
+                disabled={deleteLoading}
+                onClick={handleConfirmDelete}
+                style={{ background: '#dc2626', borderColor: '#dc2626' }}
+              >
+                <Trash2 size={15} />
+                {deleteLoading ? 'Excluindo...' : 'Sim, Excluir Registro'}
+              </button>
             </div>
           </div>
         </div>

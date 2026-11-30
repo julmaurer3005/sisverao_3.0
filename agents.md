@@ -27,12 +27,13 @@ Regras: anuncie após atualizar ("📝 Dev log atualizado — [resumo]"); faça 
 ---
 
 ## Status Atual
-_Última atualização: 2026-11-29 por Antigravity (Gemini 3.8 Flash)_
+_Última atualização: 2026-11-30 por Antigravity_
 
 ## Em Andamento
 - Próximo passo: Definição das próximas melhorias ou implementação do Dashboard Analítico de Visualização de Dados com o histórico completo das 3 últimas operações.
 
 ## Concluído
+- [Antigravity] 2026-11-30 — Implementação completa de Edição (`PUT /api/salvamentos/:id`) e Exclusão (`DELETE /api/salvamentos/:id`) de ocorrências no Explorador Geral, incluindo edição relacional 1:N da equipe de guarda-vidas (`salvamento_guarda_vidas`), modal de confirmação de exclusão e sincronização automática com os demais painéis.
 - [Antigravity] 2026-11-29 — Ajuste de regra de negócio no Consolidado Geral para manter o "Comparativo Acumulado entre Operações" em branco fora da Alta Temporada (ativando no 1º dia de `data_inicio_alta` para comparar Alta x Alta da 7ª, 8ª, 9ª e 10ª Op) e padronização da seleção automática da Operação Ativa no Explorador Geral e no Painel de Inteligência Climática & Gráficos (sincronizados com o modal de Configuração da Operação).
 - [Antigravity] 2026-11-29 — Ingestão histórica de Prevenções, Água-Viva, Pessoas Encontradas e Óbitos da 7ª Operação Verão (6.004 registros diários em `indicadores_diarios` e 90 dias atualizados no comparativo `historico_operacoes_diario`) com segregação precisa entre 17 balneários do Litoral (Página 86) e 59 de Águas Internas (Página 87), concluindo 100% do histórico das 3 últimas temporadas (7ª, 8ª e 9ª Operações).
 - [Antigravity] 2026-11-29 — Ingestão histórica de Prevenções, Água-Viva, Pessoas Encontradas e Óbitos da 8ª Operação Verão (6.004 registros diários em `indicadores_diarios` e 90 dias atualizados no comparativo `historico_operacoes_diario`) com segregação precisa entre 17 balneários do Litoral (Página 96) e 59 de Águas Internas (Página 97); card de redes sociais mantido em sincronização estrita com a planilha Google Sheets com valores zerados por padrão.

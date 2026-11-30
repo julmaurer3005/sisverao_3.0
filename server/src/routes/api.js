@@ -476,6 +476,8 @@ router.get('/salvamentos', (req, res) => {
   const dataStmt = db.prepare(`
     SELECT 
       s.id,
+      s.operacao_id,
+      s.balneario_id,
       s.num_ocorrencia,
       s.temporada,
       s.data_ocorrencia,
@@ -488,6 +490,8 @@ router.get('/salvamentos', (req, res) => {
       s.vitima_nome,
       s.vitima_sexo,
       s.vitima_idade,
+      s.vitima_naturalidade,
+      s.vitima_uf,
       s.temperatura_c,
       s.condicao_clima,
       s.vento_direcao,
@@ -811,6 +815,199 @@ router.post('/salvamentos', async (req, res) => {
     }
 
     res.json({ success: true, salvamento_id: salvamentoId });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- 8.1 CONSULTAR, EDITAR E EXCLUIR SALVAMENTO INDIVIDUAL ---
+router.get('/salvamentos/:id', (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    const row = db.prepare(`
+      SELECT
+        s.*,
+        b.nome as praia,
+        b.cidade,
+        b.bbm,
+        b.ciagv,
+        b.litoral
+      FROM salvamentos s
+      JOIN balnearios b ON b.id = s.balneario_id
+      WHERE s.id = ?
+    `).get(id);
+
+    if (!row) {
+      return res.status(404).json({ error: 'Registro de salvamento não encontrado.' });
+    }
+
+    const guardaVidas = db.prepare(`
+      SELECT id, id_funcional, nome, posto, ordem_atuacao
+      FROM salvamento_guarda_vidas
+      WHERE salvamento_id = ?
+      ORDER BY ordem_atuacao ASC, id ASC
+    `).all(id);
+
+    res.json({ ...row, guarda_vidas: guardaVidas });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/salvamentos/:id', (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    const existing = db.prepare('SELECT * FROM salvamentos WHERE id = ?').get(id);
+    if (!existing) {
+      return res.status(404).json({ error: 'Registro de salvamento não encontrado.' });
+    }
+
+    const data = req.body || {};
+    const op = db.prepare('SELECT * FROM operacoes WHERE id = ?').get(existing.operacao_id);
+
+    const numOcorrencia = data.num_ocorrencia !== undefined && data.num_ocorrencia !== ''
+      ? parseInt(data.num_ocorrencia, 10)
+      : existing.num_ocorrencia;
+
+    // Verifica conflito de número de ocorrência na mesma operação
+    const conflict = db.prepare(
+      'SELECT id FROM salvamentos WHERE operacao_id = ? AND num_ocorrencia = ? AND id != ?'
+    ).get(existing.operacao_id, numOcorrencia, id);
+    if (conflict) {
+      return res.status(409).json({
+        error: `Já existe outra ocorrência com o nº ${numOcorrencia} nesta operação.`
+      });
+    }
+
+    const dataOcorrencia = data.data_ocorrencia || existing.data_ocorrencia;
+    const horaOcorrencia = data.hora_ocorrencia || existing.hora_ocorrencia;
+
+    // Se a data mudou e o usuário não alterou manualmente a temporada, reclassifica pela data;
+    // caso tenha informado temporada explicitamente, respeita o valor válido ('Pre', 'Alta', 'Baixa')
+    let temporada = data.temporada || existing.temporada;
+    if (data.data_ocorrencia && data.data_ocorrencia !== existing.data_ocorrencia && data.recalcular_temporada !== false) {
+      temporada = classifyTemporada(op, dataOcorrencia);
+    } else if (!temporada) {
+      temporada = classifyTemporada(op, dataOcorrencia);
+    }
+
+    const balnearioId = data.balneario_id ? parseInt(data.balneario_id, 10) : existing.balneario_id;
+    const codigoGuarita = (data.codigo_guarita || existing.codigo_guarita || 'S/N').trim();
+
+    if (codigoGuarita && balnearioId) {
+      db.prepare('INSERT INTO guaritas (codigo, balneario_id, ativa) VALUES (?, ?, 1) ON CONFLICT DO NOTHING')
+        .run(codigoGuarita, balnearioId);
+    }
+
+    const grauAfogamento =
+      data.grau_afogamento === '' || data.grau_afogamento === null || data.grau_afogamento === undefined
+        ? null
+        : parseInt(data.grau_afogamento, 10);
+
+    const vitimaIdade =
+      data.vitima_idade === '' || data.vitima_idade === null || data.vitima_idade === undefined
+        ? null
+        : parseInt(data.vitima_idade, 10);
+
+    const temperaturaC =
+      data.temperatura_c === '' || data.temperatura_c === null || data.temperatura_c === undefined
+        ? null
+        : parseFloat(data.temperatura_c);
+
+    db.exec('BEGIN TRANSACTION;');
+    try {
+      db.prepare(`
+        UPDATE salvamentos SET
+          num_ocorrencia = ?,
+          temporada = ?,
+          data_ocorrencia = ?,
+          hora_ocorrencia = ?,
+          balneario_id = ?,
+          codigo_guarita = ?,
+          usou_motoaquatica = ?,
+          tipo_salvamento = ?,
+          grau_afogamento = ?,
+          bandeira = ?,
+          historico_ocorrencia = ?,
+          vitima_nome = ?,
+          vitima_sexo = ?,
+          vitima_idade = ?,
+          vitima_naturalidade = ?,
+          vitima_uf = ?,
+          temperatura_c = ?,
+          condicao_clima = ?,
+          vento_direcao = ?
+        WHERE id = ?
+      `).run(
+        numOcorrencia,
+        temporada,
+        dataOcorrencia,
+        horaOcorrencia,
+        balnearioId,
+        codigoGuarita,
+        data.usou_motoaquatica ? 1 : 0,
+        data.tipo_salvamento || existing.tipo_salvamento || 'RESGATE',
+        isNaN(grauAfogamento) ? null : grauAfogamento,
+        (data.bandeira || existing.bandeira || 'AMARELA').toUpperCase(),
+        data.historico_ocorrencia !== undefined ? (data.historico_ocorrencia || null) : existing.historico_ocorrencia,
+        data.vitima_nome || 'Não Informado',
+        data.vitima_sexo || 'Não Informado',
+        isNaN(vitimaIdade) ? null : vitimaIdade,
+        data.vitima_naturalidade !== undefined ? (data.vitima_naturalidade || null) : existing.vitima_naturalidade,
+        data.vitima_uf !== undefined ? (data.vitima_uf || null) : existing.vitima_uf,
+        isNaN(temperaturaC) ? null : temperaturaC,
+        data.condicao_clima !== undefined ? (data.condicao_clima || null) : existing.condicao_clima,
+        data.vento_direcao !== undefined ? (data.vento_direcao || null) : existing.vento_direcao,
+        id
+      );
+
+      if (Array.isArray(data.guarda_vidas)) {
+        db.prepare('DELETE FROM salvamento_guarda_vidas WHERE salvamento_id = ?').run(id);
+        const gvStmt = db.prepare(`
+          INSERT INTO salvamento_guarda_vidas (salvamento_id, id_funcional, nome, posto, ordem_atuacao)
+          VALUES (?, ?, ?, ?, ?)
+        `);
+        let ordem = 1;
+        data.guarda_vidas.forEach((gv) => {
+          const idFunc = (gv.id_funcional || '').trim();
+          const nomeGv = (gv.nome || '').trim();
+          if (idFunc || nomeGv) {
+            gvStmt.run(id, idFunc || 'S/ID', nomeGv || null, (gv.posto || '').trim() || null, ordem++);
+          }
+        });
+      }
+
+      db.exec('COMMIT;');
+    } catch (txErr) {
+      db.exec('ROLLBACK;');
+      throw txErr;
+    }
+
+    res.json({ success: true, id });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/salvamentos/:id', (req, res) => {
+  try {
+    const id = parseInt(req.params.id, 10);
+    const existing = db.prepare('SELECT id, num_ocorrencia FROM salvamentos WHERE id = ?').get(id);
+    if (!existing) {
+      return res.status(404).json({ error: 'Registro de salvamento não encontrado.' });
+    }
+
+    db.exec('BEGIN TRANSACTION;');
+    try {
+      db.prepare('DELETE FROM salvamento_guarda_vidas WHERE salvamento_id = ?').run(id);
+      db.prepare('DELETE FROM salvamentos WHERE id = ?').run(id);
+      db.exec('COMMIT;');
+    } catch (txErr) {
+      db.exec('ROLLBACK;');
+      throw txErr;
+    }
+
+    res.json({ success: true, deleted_id: id, num_ocorrencia: existing.num_ocorrencia });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

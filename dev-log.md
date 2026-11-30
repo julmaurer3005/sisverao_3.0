@@ -2,7 +2,20 @@
 
 > Documentação viva de descobertas técnicas. Atualizada automaticamente.
 > **Stack**: Node.js + Express (Backend) · SQLite local (migração direta para PostgreSQL) · React + Vite (Frontend)
-> **Última atualização**: 2026-11-29
+> **Última atualização**: 2026-11-30
+
+## ✅ FEATURE — Edição e Exclusão de Registros de Salvamento no Explorador Geral — 2026-11-30
+> **Contexto:** Após confirmação do usuário ("perfeito") sobre o comparativo exclusivo da Alta Temporada e a seleção padrão da Operação Ativa, adicionamos gerenciamento completo de edição e exclusão de ocorrências no Explorador Geral.
+- **Backend (`server/src/routes/api.js`):**
+  - `GET /api/salvamentos/:id`: retorna os dados completos da ocorrência junto ao array relacional `guarda_vidas` (`salvamento_guarda_vidas` 1:N).
+  - `PUT /api/salvamentos/:id`: atualiza em transação atômica todos os dados operacionais, vítima, clima/vento, balneário/guarita, reclassifica automaticamente a `temporada` caso a `data_ocorrencia` mude (respeitando seleção explícita), valida duplicidade de `num_ocorrencia` na mesma operação e sincroniza a equipe de guarda-vidas (`salvamento_guarda_vidas`).
+  - `DELETE /api/salvamentos/:id`: remove em transação atômica os vínculos em `salvamento_guarda_vidas` e o registro em `salvamentos`.
+- **Frontend (`ExploradorTab.jsx` e `App.jsx`):**
+  - Botões **Detalhes**, **Editar** e **Excluir** na coluna `Ações` (e atalhos diretos também dentro do modal de Detalhes, que agora lista os guarda-vidas atuantes).
+  - Modal completo de **Edição de Ocorrência** com edição de lista 1:N de guarda-vidas, atualização de clima OpenWeatherMap e propagação de refresh global (`onDataChanged`) para sincronizar Preliminar, Resumo Diário e Gráficos.
+  - Modal de **Confirmação de Exclusão** com resumo da ocorrência para evitar exclusões acidentais.
+
+---
 
 ## 📋 DECISÃO DE ARQUITETURA — Comparativo Exclusivo de Alta Temporada (Em Branco Fora Dela) e Operação Ativa como Padrão no Explorador e Gráficos — 2026-11-29
 > **Contexto:** Como as séries históricas da 7ª, 8ª e 9ª Operações registram exclusivamente a Alta Temporada, o bloco "Comparativo Acumulado entre Operações" do Consolidado Geral não deve exibir números antes ou fora da Alta Temporada. Além disso, o Explorador Geral e o Painel de Inteligência Climática devem iniciar filtrados pela Operação Ativa definida no modal "Configuração da Operação Verão".

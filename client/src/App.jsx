@@ -244,6 +244,7 @@ export default function App() {
             temporadaAtiva={temporada}
             operacaoAtiva={operacaoAtiva}
             refreshTrigger={refreshTrigger}
+            onDataChanged={handleDataSaved}
           />
         )}
 
