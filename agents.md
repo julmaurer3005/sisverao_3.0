@@ -30,9 +30,10 @@ Regras: anuncie após atualizar ("📝 Dev log atualizado — [resumo]"); faça 
 _Última atualização: 2026-11-29 por Antigravity (Gemini 3.8 Flash)_
 
 ## Em Andamento
-- Próximo passo: Recebimento e ingestão das planilhas de Prevenções, Água-Viva e Pessoas Encontradas da 7ª Operação Verão.
+- Próximo passo: Definição das próximas melhorias ou implementação do Dashboard Analítico de Visualização de Dados com o histórico completo das 3 últimas operações.
 
 ## Concluído
+- [Antigravity] 2026-11-29 — Ingestão histórica de Prevenções, Água-Viva, Pessoas Encontradas e Óbitos da 7ª Operação Verão (6.004 registros diários em `indicadores_diarios` e 90 dias atualizados no comparativo `historico_operacoes_diario`) com segregação precisa entre 17 balneários do Litoral (Página 86) e 59 de Águas Internas (Página 87), concluindo 100% do histórico das 3 últimas temporadas (7ª, 8ª e 9ª Operações).
 - [Antigravity] 2026-11-29 — Ingestão histórica de Prevenções, Água-Viva, Pessoas Encontradas e Óbitos da 8ª Operação Verão (6.004 registros diários em `indicadores_diarios` e 90 dias atualizados no comparativo `historico_operacoes_diario`) com segregação precisa entre 17 balneários do Litoral (Página 96) e 59 de Águas Internas (Página 97); card de redes sociais mantido em sincronização estrita com a planilha Google Sheets com valores zerados por padrão.
 - [Antigravity] 2026-11-29 — Ingestão histórica de Prevenções, Água-Viva, Pessoas Encontradas e Óbitos da 9ª Operação Verão (4.864 registros diários em `indicadores_diarios` e 90 dias atualizados no comparativo `historico_operacoes_diario`) com segregação precisa entre 17 balneários do Litoral (Página 98) e 59 de Águas Internas (Página 99).
 - [Antigravity] 2026-11-29 — Ingestão histórica completa de salvamentos das últimas 3 operações (7ª com 872 salvamentos, 8ª com 903 salvamentos e 9ª com 853 salvamentos) com 6.513 atuações de guarda-vidas (1:N), mapeamento 100% compatível com os 84 balneários e cálculo do comparativo diário acumulado (`historico_operacoes_diario`) preservando a 10ª Operação Verão 2026/2027 zerada e ativa.

@@ -4,6 +4,21 @@
 > **Stack**: Node.js + Express (Backend) · SQLite local (migração direta para PostgreSQL) · React + Vite (Frontend)
 > **Última atualização**: 2026-11-29
 
+## ✅ FEATURE — Ingestão de Prevenções, Água-Viva, Pessoas Encontradas e Óbitos da 7ª Operação (Fechamento do Histórico das 3 Últimas Temporadas) — 2026-11-29
+> **Contexto:** Ingestão dos indicadores diários da 7ª Operação Verão (2023/2024) a partir dos arquivos `7op_pagina86.csv` (Litoral) e `7op_pagina87.csv` (Águas Internas), fechando 100% do histórico das 3 últimas operações (7ª, 8ª e 9ª) no banco relacional e no comparativo diário acumulado.
+- **Litoral (17 balneários - 12 Norte e 5 Sul):** Inseridos 79 dias (16/12/2023 a 03/03/2024).
+- **Águas Internas (59 balneários):** Inseridos 79 dias (16/12/2023 a 03/03/2024).
+- **Totais Gerais da 7ª Operação Ingeridos:**
+  - 375.497 prevenções (278.349 Norte, 43.144 Sul, 54.004 AI)
+  - 90.062 lesões por águas-vivas (79.356 Norte, 10.706 Sul, 0 AI)
+  - 964 pessoas encontradas (902 Norte, 31 Sul, 31 AI)
+  - 0 óbitos registrados na planilha
+  - 6.004 registros gravados em `indicadores_diarios`.
+- **Comparativo Acumulado Diário (`historico_operacoes_diario`):** Atualizado para todos os 90 dias da 7ª Operação com os 872 salvamentos preservados e os novos indicadores somados por litoral.
+- **Fechamento Histórico (7ª + 8ª + 9ª Operações):** 2.628 salvamentos, 6.513 atuações de GVs (1:N) e 16.872 registros diários de indicadores consolidados, mantendo a 10ª Operação Verão (2026/2027) ativa e zerada.
+
+---
+
 ## 🔄 CORREÇÃO — Reversão de Customização e Garantia de Dados Zerados no Card Redes Sociais — 2026-11-29
 > **Contexto:** Os números de óbitos (42 em água doce e 6 em água salgada) exibidos anteriormente eram apenas um exemplo de outra operação utilizado em testes. O usuário esclareceu que para a operação atual os dados devem estar zerados, refletindo com fidelidade a planilha oficial Google Sheets.
 - **Card Redes Sociais (`CardResumoDivulgacao.jsx`):**
