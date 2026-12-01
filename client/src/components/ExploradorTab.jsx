@@ -38,6 +38,9 @@ export default function ExploradorTab({ temporadaAtiva, operacaoAtiva, refreshTr
   const [litoral, setLitoral] = useState('Todos');
   const [bandeira, setBandeira] = useState('Todas');
   const [moto, setMoto] = useState('');
+  const [helicoptero, setHelicoptero] = useState('');
+  const [quadriciclo, setQuadriciclo] = useState('');
+  const [contagemEquip, setContagemEquip] = useState({ total: 0, motoaquatica: 0, helicoptero: 0, quadriciclo: 0 });
   const [busca, setBusca] = useState('');
   const [dataInicio, setDataInicio] = useState('');
   const [dataFim, setDataFim] = useState('');
@@ -105,6 +108,9 @@ export default function ExploradorTab({ temporadaAtiva, operacaoAtiva, refreshTr
       ...s,
       bandeira: (s.bandeira || 'AMARELA').toUpperCase(),
       usou_motoaquatica: Boolean(s.usou_motoaquatica),
+      usou_helicoptero: Boolean(s.usou_helicoptero),
+      usou_quadriciclo: Boolean(s.usou_quadriciclo),
+      equipamentos_empregados: s.equipamentos_empregados || '',
       grau_afogamento: s.grau_afogamento ?? '',
       vitima_idade: s.vitima_idade ?? '',
       temperatura_c: s.temperatura_c ?? '',
@@ -120,6 +126,9 @@ export default function ExploradorTab({ temporadaAtiva, operacaoAtiva, refreshTr
             ...full,
             bandeira: (full.bandeira || 'AMARELA').toUpperCase(),
             usou_motoaquatica: Boolean(full.usou_motoaquatica),
+            usou_helicoptero: Boolean(full.usou_helicoptero),
+            usou_quadriciclo: Boolean(full.usou_quadriciclo),
+            equipamentos_empregados: full.equipamentos_empregados || '',
             grau_afogamento: full.grau_afogamento ?? '',
             vitima_idade: full.vitima_idade ?? '',
             temperatura_c: full.temperatura_c ?? '',
@@ -218,6 +227,8 @@ export default function ExploradorTab({ temporadaAtiva, operacaoAtiva, refreshTr
     if (litoral && litoral !== 'Todos') params.append('litoral', litoral);
     if (bandeira && bandeira !== 'Todas') params.append('bandeira', bandeira);
     if (moto !== '') params.append('usou_moto', moto);
+    if (helicoptero !== '') params.append('usou_helicoptero', helicoptero);
+    if (quadriciclo !== '') params.append('usou_quadriciclo', quadriciclo);
     if (busca) params.append('busca', busca);
     if (dataInicio) params.append('data_inicio', dataInicio);
     if (dataFim) params.append('data_fim', dataFim);
@@ -228,6 +239,12 @@ export default function ExploradorTab({ temporadaAtiva, operacaoAtiva, refreshTr
         setSalvamentos(res.itens || []);
         setTotal(res.total || 0);
         setPaginas(res.paginas || 1);
+        setContagemEquip(res.contagem_equipamentos || {
+          total: res.total || 0,
+          motoaquatica: 0,
+          helicoptero: 0,
+          quadriciclo: 0
+        });
       })
       .catch(console.error)
       .finally(() => setLoading(false));
@@ -235,11 +252,11 @@ export default function ExploradorTab({ temporadaAtiva, operacaoAtiva, refreshTr
 
   useEffect(() => {
     fetchSalvamentos();
-  }, [pagina, operacao, temporada, litoral, bandeira, moto]);
+  }, [pagina, operacao, temporada, litoral, bandeira, moto, helicoptero, quadriciclo]);
 
   const handleExportCSV = () => {
     if (!salvamentos.length) return;
-    const headers = ['Nº Registro', 'Data', 'Hora', 'Litoral', 'BBM', 'Cidade', 'Praia', 'Guarita', 'Vítima', 'Sexo', 'Idade', 'Bandeira', 'Tipo', 'Motoaquática', 'Temp (°C)', 'Clima', 'Vento'];
+    const headers = ['Nº Registro', 'Data', 'Hora', 'Litoral', 'BBM', 'Cidade', 'Praia', 'Guarita', 'Vítima', 'Sexo', 'Idade', 'Bandeira', 'Tipo', 'Equipamentos Empregados', 'Motoaquática', 'Helicóptero', 'Quadriciclo', 'Temp (°C)', 'Clima', 'Vento'];
     const rows = salvamentos.map(s => [
       s.num_ocorrencia,
       s.data_ocorrencia,
@@ -254,7 +271,10 @@ export default function ExploradorTab({ temporadaAtiva, operacaoAtiva, refreshTr
       s.vitima_idade,
       s.bandeira,
       s.tipo_salvamento,
+      `"${s.equipamentos_empregados || ''}"`,
       s.usou_motoaquatica ? 'SIM' : 'NÃO',
+      s.usou_helicoptero ? 'SIM' : 'NÃO',
+      s.usou_quadriciclo ? 'SIM' : 'NÃO',
       s.temperatura_c || '',
       `"${s.condicao_clima || ''}"`,
       s.vento_direcao || ''
@@ -369,6 +389,34 @@ export default function ExploradorTab({ temporadaAtiva, operacaoAtiva, refreshTr
             </select>
           </div>
 
+          {/* Helicóptero */}
+          <div>
+            <label style={{ color: 'var(--text-muted)' }}>Helicóptero:</label>
+            <select
+              value={helicoptero}
+              onChange={(e) => { setHelicoptero(e.target.value); setPagina(1); }}
+              style={{ width: '100%', background: '#080d1a', border: '1px solid var(--border-color)', color: 'white', padding: '0.45rem', borderRadius: '4px' }}
+            >
+              <option value="">Todos</option>
+              <option value="1">Com Helicóptero</option>
+              <option value="0">Sem Helicóptero</option>
+            </select>
+          </div>
+
+          {/* Quadriciclo */}
+          <div>
+            <label style={{ color: 'var(--text-muted)' }}>Quadriciclo:</label>
+            <select
+              value={quadriciclo}
+              onChange={(e) => { setQuadriciclo(e.target.value); setPagina(1); }}
+              style={{ width: '100%', background: '#080d1a', border: '1px solid var(--border-color)', color: 'white', padding: '0.45rem', borderRadius: '4px' }}
+            >
+              <option value="">Todos</option>
+              <option value="1">Com Quadriciclo</option>
+              <option value="0">Sem Quadriciclo</option>
+            </select>
+          </div>
+
           {/* Busca por Texto */}
           <div style={{ gridColumn: 'span 2' }}>
             <label style={{ color: 'var(--text-muted)' }}>Pesquisar por Vítima, Nº Registro ou Histórico:</label>
@@ -387,6 +435,48 @@ export default function ExploradorTab({ temporadaAtiva, operacaoAtiva, refreshTr
             </div>
           </div>
         </div>
+
+        {/* Barra de Contagem de Equipamentos Empregados no Filtro Atual */}
+        <div style={{
+          marginTop: '1rem',
+          paddingTop: '0.85rem',
+          borderTop: '1px solid var(--border-color)',
+          display: 'flex',
+          flexWrap: 'wrap',
+          alignItems: 'center',
+          gap: '0.65rem',
+          fontSize: '0.8rem'
+        }}>
+          <span style={{ color: 'var(--text-muted)', fontWeight: 600 }}>Equipamentos empregados no resgate (filtro atual):</span>
+          <span className="badge badge-dark" style={{ padding: '0.3rem 0.65rem' }}>
+            Ocorrências: <strong style={{ color: 'white', marginLeft: '4px' }}>{contagemEquip.total}</strong>
+          </span>
+          <span className="badge badge-moto" style={{ padding: '0.3rem 0.65rem' }}>
+            🚤 Motoaquática: <strong style={{ marginLeft: '4px' }}>{contagemEquip.motoaquatica}</strong>
+          </span>
+          <span
+            className="badge"
+            style={{
+              padding: '0.3rem 0.65rem',
+              background: 'rgba(239, 68, 68, 0.16)',
+              color: '#fca5a5',
+              border: '1px solid rgba(239, 68, 68, 0.4)'
+            }}
+          >
+            🚁 Helicóptero: <strong style={{ marginLeft: '4px' }}>{contagemEquip.helicoptero}</strong>
+          </span>
+          <span
+            className="badge"
+            style={{
+              padding: '0.3rem 0.65rem',
+              background: 'rgba(255, 183, 3, 0.16)',
+              color: '#fde68a',
+              border: '1px solid rgba(255, 183, 3, 0.4)'
+            }}
+          >
+            Quadriciclo: <strong style={{ marginLeft: '4px' }}>{contagemEquip.quadriciclo}</strong>
+          </span>
+        </div>
       </div>
 
       {/* Tabela de Ocorrências */}
@@ -402,7 +492,7 @@ export default function ExploradorTab({ temporadaAtiva, operacaoAtiva, refreshTr
               <th>Sexo/Idade</th>
               <th>Bandeira</th>
               <th>Tipo</th>
-              <th>Moto</th>
+              <th>Equipamentos</th>
               <th>Ações</th>
             </tr>
           </thead>
@@ -437,7 +527,24 @@ export default function ExploradorTab({ temporadaAtiva, operacaoAtiva, refreshTr
                   </td>
                   <td style={{ fontSize: '0.8rem', fontWeight: 600 }}>{s.tipo_salvamento}</td>
                   <td>
-                    {s.usou_motoaquatica ? <span className="badge badge-moto">Sim</span> : <span style={{ color: 'var(--text-dim)' }}>Não</span>}
+                    <div style={{ display: 'flex', gap: '0.25rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                      {s.usou_motoaquatica ? <span className="badge badge-moto">Motoaquática</span> : null}
+                      {s.usou_helicoptero ? (
+                        <span className="badge" style={{ background: 'rgba(239, 68, 68, 0.16)', color: '#fca5a5', border: '1px solid rgba(239, 68, 68, 0.4)' }}>
+                          Helicóptero
+                        </span>
+                      ) : null}
+                      {s.usou_quadriciclo ? (
+                        <span className="badge" style={{ background: 'rgba(255, 183, 3, 0.16)', color: '#fde68a', border: '1px solid rgba(255, 183, 3, 0.4)' }}>
+                          Quadriciclo
+                        </span>
+                      ) : null}
+                      {!s.usou_motoaquatica && !s.usou_helicoptero && !s.usou_quadriciclo && (
+                        <span style={{ color: 'var(--text-dim)', fontSize: '0.75rem' }} title={s.equipamentos_empregados || 'Sem apoio motorizado'}>
+                          {s.equipamentos_empregados ? s.equipamentos_empregados : 'Padrão'}
+                        </span>
+                      )}
+                    </div>
                   </td>
                   <td>
                     <div style={{ display: 'flex', gap: '0.35rem', alignItems: 'center', flexWrap: 'nowrap' }}>
@@ -514,7 +621,32 @@ export default function ExploradorTab({ temporadaAtiva, operacaoAtiva, refreshTr
               <div><strong>Data / Horário:</strong> {selectedOco.data_ocorrencia} às {selectedOco.hora_ocorrencia} (Fase: {selectedOco.temporada === 'Pre' ? 'Pré-Operação' : `${selectedOco.temporada} Temporada`})</div>
               <div><strong>Guarita:</strong> {selectedOco.codigo_guarita} — {selectedOco.praia}, {selectedOco.cidade} ({selectedOco.bbm} / {selectedOco.ciagv})</div>
               <div><strong>Vítima:</strong> {selectedOco.vitima_nome} ({selectedOco.vitima_sexo}, {selectedOco.vitima_idade || 'Idade não informada'})</div>
-              <div><strong>Bandeira:</strong> {selectedOco.bandeira} | <strong>Motoaquática:</strong> {selectedOco.usou_motoaquatica ? 'Sim' : 'Não'}{selectedOco.grau_afogamento ? ` | Grau: ${selectedOco.grau_afogamento}` : ''}</div>
+              <div><strong>Bandeira:</strong> {selectedOco.bandeira}{selectedOco.grau_afogamento ? ` | Grau: ${selectedOco.grau_afogamento}` : ''}</div>
+              <div>
+                <strong>Equipamentos no Resgate:</strong>{' '}
+                {selectedOco.equipamentos_empregados || 'Não informado'}
+                <div style={{ display: 'flex', gap: '0.35rem', flexWrap: 'wrap', marginTop: '0.3rem' }}>
+                  <span className={`badge ${selectedOco.usou_motoaquatica ? 'badge-moto' : 'badge-dark'}`}>
+                    Motoaquática: {selectedOco.usou_motoaquatica ? 'Sim' : 'Não'}
+                  </span>
+                  <span
+                    className="badge"
+                    style={selectedOco.usou_helicoptero
+                      ? { background: 'rgba(239, 68, 68, 0.18)', color: '#fca5a5', border: '1px solid rgba(239, 68, 68, 0.45)' }
+                      : { background: 'rgba(255,255,255,0.06)', color: 'var(--text-muted)' }}
+                  >
+                    Helicóptero: {selectedOco.usou_helicoptero ? 'Sim' : 'Não'}
+                  </span>
+                  <span
+                    className="badge"
+                    style={selectedOco.usou_quadriciclo
+                      ? { background: 'rgba(255, 183, 3, 0.18)', color: '#fde68a', border: '1px solid rgba(255, 183, 3, 0.45)' }
+                      : { background: 'rgba(255,255,255,0.06)', color: 'var(--text-muted)' }}
+                  >
+                    Quadriciclo: {selectedOco.usou_quadriciclo ? 'Sim' : 'Não'}
+                  </span>
+                </div>
+              </div>
               <div><strong>Condições Climáticas:</strong> {selectedOco.temperatura_c ? `${selectedOco.temperatura_c}°C` : 'N/I'} — {selectedOco.condicao_clima || 'N/I'} (Vento: {selectedOco.vento_direcao || 'N/I'})</div>
 
               {Array.isArray(selectedOco.guarda_vidas) && selectedOco.guarda_vidas.length > 0 && (
@@ -683,8 +815,8 @@ export default function ExploradorTab({ temporadaAtiva, operacaoAtiva, refreshTr
                   </div>
                 </div>
 
-                {/* Bloco 2: Tipologia, Grau e Motoaquática */}
-                <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr 1fr', gap: '0.75rem' }}>
+                {/* Bloco 2: Tipologia, Grau e Equipamentos */}
+                <div style={{ display: 'grid', gridTemplateColumns: '2fr 1fr', gap: '0.75rem' }}>
                   <div>
                     <label style={{ color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Tipo de Salvamento:</label>
                     <select
@@ -716,16 +848,52 @@ export default function ExploradorTab({ temporadaAtiva, operacaoAtiva, refreshTr
                       <option value="6">Grau 6</option>
                     </select>
                   </div>
-                  <div>
-                    <label style={{ color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Motoaquática:</label>
-                    <select
-                      value={editForm.usou_motoaquatica ? '1' : '0'}
-                      onChange={(e) => setEditForm({ ...editForm, usou_motoaquatica: e.target.value === '1' })}
-                      style={inputStyle}
-                    >
-                      <option value="0">Não utilizada</option>
-                      <option value="1">Sim (Utilizada)</option>
-                    </select>
+                </div>
+
+                {/* Equipamentos Empregados no Resgate */}
+                <div style={{ borderTop: '1px solid var(--border-color)', paddingTop: '0.85rem' }}>
+                  <div style={{ fontWeight: 700, color: '#38bdf8', marginBottom: '0.5rem' }}>
+                    Equipamento Empregado no Resgate
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr', gap: '0.6rem' }}>
+                    <div>
+                      <label style={{ color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>
+                        Descrição do Equipamento (e193):
+                      </label>
+                      <input
+                        type="text"
+                        placeholder="Ex: FLUTUADOR (LIFE BELT), NADADEIRAS, MOTO AQUÁTICA, HELICÓPTERO, QUADRICICLO"
+                        value={editForm.equipamentos_empregados || ''}
+                        onChange={(e) => setEditForm({ ...editForm, equipamentos_empregados: e.target.value })}
+                        style={inputStyle}
+                      />
+                    </div>
+                    <div style={{ display: 'flex', flexWrap: 'wrap', gap: '1rem', paddingTop: '0.25rem' }}>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', cursor: 'pointer', color: 'white' }}>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(editForm.usou_motoaquatica)}
+                          onChange={(e) => setEditForm({ ...editForm, usou_motoaquatica: e.target.checked })}
+                        />
+                        <span>Motoaquática</span>
+                      </label>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', cursor: 'pointer', color: 'white' }}>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(editForm.usou_helicoptero)}
+                          onChange={(e) => setEditForm({ ...editForm, usou_helicoptero: e.target.checked })}
+                        />
+                        <span>Helicóptero</span>
+                      </label>
+                      <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', cursor: 'pointer', color: 'white' }}>
+                        <input
+                          type="checkbox"
+                          checked={Boolean(editForm.usou_quadriciclo)}
+                          onChange={(e) => setEditForm({ ...editForm, usou_quadriciclo: e.target.checked })}
+                        />
+                        <span>Quadriciclo</span>
+                      </label>
+                    </div>
                   </div>
                 </div>
 

@@ -32,6 +32,8 @@ function parseE193Occurrence(rawText) {
     local_ocorrencia: null,
     equipamentos_empregados: null,
     usou_motoaquatica: false,
+    usou_helicoptero: false,
+    usou_quadriciclo: false,
     bandeira: 'AMARELA',
     perigos_associados: null,
     vento_direcao: null,
@@ -165,11 +167,25 @@ function parseE193Occurrence(rawText) {
     if (/MOTO\s*AQU[ÁA]TICA|JET\s*SKI/i.test(equip)) {
       result.usou_motoaquatica = true;
     }
+    if (/HELIC[ÓO]PTERO|AERONAVE|ARCANJO/i.test(equip)) {
+      result.usou_helicoptero = true;
+    }
+    if (/QUADRICICLO/i.test(equip)) {
+      result.usou_quadriciclo = true;
+    }
   }
 
-  // Se o histórico mencionar Jet Ski ou Motoaquática
-  if (result.historico_ocorrencia && /JET\s*SKI|MOTO\s*AQU[ÁA]TICA/i.test(result.historico_ocorrencia)) {
-    result.usou_motoaquatica = true;
+  // Se o histórico mencionar Jet Ski, Motoaquática, Helicóptero ou Quadriciclo
+  if (result.historico_ocorrencia) {
+    if (/JET\s*SKI|MOTO\s*AQU[ÁA]TICA/i.test(result.historico_ocorrencia)) {
+      result.usou_motoaquatica = true;
+    }
+    if (/HELIC[ÓO]PTERO|AERONAVE|ARCANJO/i.test(result.historico_ocorrencia)) {
+      result.usou_helicoptero = true;
+    }
+    if (/QUADRICICLO/i.test(result.historico_ocorrencia)) {
+      result.usou_quadriciclo = true;
+    }
   }
 
   const bandeira = getField(/BANDEIRA\s*SINALIZADA\s*NO\s*POSTO:\s*([^\n]+)/i);

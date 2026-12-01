@@ -46,7 +46,7 @@ export default function InteligenciaTab({ temporadaAtiva, operacaoAtiva, refresh
     return <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>Calculando estatísticas de inteligência climática...</div>;
   }
 
-  const { ventos = [], bandeiras = [], faixa_etaria = [], faixa_horaria = [], tipos = [] } = data || {};
+  const { ventos = [], bandeiras = [], faixa_etaria = [], faixa_horaria = [], tipos = [], equipamentos = {} } = data || {};
 
   // Calcula totais para barras percentuais
   const totalVentos = ventos.reduce((acc, v) => acc + v.quantidade, 0) || 1;
@@ -138,24 +138,35 @@ export default function InteligenciaTab({ temporadaAtiva, operacaoAtiva, refresh
           </div>
         </div>
 
-        {/* Gráfico 2: Bandeiras x Motoaquática */}
+        {/* Gráfico 2: Bandeiras x Equipamentos Empregados */}
         <div className="form-card" style={{ padding: '1.25rem' }}>
-          <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '1rem', color: '#ffb703', display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
+          <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '1rem', color: '#ffb703', display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.75rem' }}>
             <Flag size={18} />
-            Salvamentos por Bandeira e Apoio de Motoaquática
+            Salvamentos por Bandeira e Equipamentos Empregados
           </h3>
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.85rem', fontSize: '0.78rem' }}>
+            <span className="badge badge-moto">🚤 Motoaquática: {equipamentos.motoaquatica || 0}</span>
+            <span className="badge" style={{ background: 'rgba(239, 68, 68, 0.16)', color: '#fca5a5', border: '1px solid rgba(239, 68, 68, 0.4)' }}>
+              🚁 Helicóptero: {equipamentos.helicoptero || 0}
+            </span>
+            <span className="badge" style={{ background: 'rgba(255, 183, 3, 0.16)', color: '#fde68a', border: '1px solid rgba(255, 183, 3, 0.4)' }}>
+              Quadriciclo: {equipamentos.quadriciclo || 0}
+            </span>
+          </div>
           <table className="data-table">
             <thead>
               <tr>
                 <th>Bandeira</th>
                 <th>Total</th>
-                <th>Com Motoaquática</th>
+                <th>Motoaquática</th>
+                <th>Helicóptero</th>
+                <th>Quadriciclo</th>
               </tr>
             </thead>
             <tbody>
               {bandeiras.length === 0 ? (
                 <tr>
-                  <td colSpan="3" style={{ textAlign: 'center', padding: '1rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
+                  <td colSpan="5" style={{ textAlign: 'center', padding: '1rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
                     Nenhum salvamento registrado para a operação/fase selecionada.
                   </td>
                 </tr>
@@ -172,7 +183,13 @@ export default function InteligenciaTab({ temporadaAtiva, operacaoAtiva, refresh
                   </td>
                   <td style={{ fontWeight: 700, fontSize: '0.95rem' }}>{b.quantidade}</td>
                   <td>
-                    <span className="badge badge-moto">{b.com_moto} ({((b.com_moto / (b.quantidade || 1)) * 100).toFixed(0)}%)</span>
+                    <span className="badge badge-moto">{b.com_moto || 0} ({(((b.com_moto || 0) / (b.quantidade || 1)) * 100).toFixed(0)}%)</span>
+                  </td>
+                  <td style={{ fontWeight: 600, color: (b.com_helicoptero || 0) > 0 ? '#fca5a5' : 'var(--text-muted)' }}>
+                    {b.com_helicoptero || 0}
+                  </td>
+                  <td style={{ fontWeight: 600, color: (b.com_quadriciclo || 0) > 0 ? '#fde68a' : 'var(--text-muted)' }}>
+                    {b.com_quadriciclo || 0}
                   </td>
                 </tr>
               ))}

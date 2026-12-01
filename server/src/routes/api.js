@@ -147,6 +147,8 @@ router.get('/dashboard', (req, res) => {
     SELECT 
       COUNT(*) as total_salvamentos,
       SUM(CASE WHEN usou_motoaquatica = 1 THEN 1 ELSE 0 END) as total_moto,
+      SUM(CASE WHEN usou_helicoptero = 1 THEN 1 ELSE 0 END) as total_helicoptero,
+      SUM(CASE WHEN usou_quadriciclo = 1 THEN 1 ELSE 0 END) as total_quadriciclo,
       SUM(CASE WHEN tipo_salvamento LIKE '%MORTE%' THEN 1 ELSE 0 END) as total_obitos
     FROM salvamentos s
     WHERE s.operacao_id = ? ${tempFilter}
@@ -262,7 +264,11 @@ router.get('/dashboard', (req, res) => {
     kpis: {
       salvamentos_total: kpisSalv.total_salvamentos || 0,
       salvamentos_moto: kpisSalv.total_moto || 0,
+      salvamentos_helicoptero: kpisSalv.total_helicoptero || 0,
+      salvamentos_quadriciclo: kpisSalv.total_quadriciclo || 0,
       moto_percentual: kpisSalv.total_salvamentos ? ((kpisSalv.total_moto / kpisSalv.total_salvamentos) * 100).toFixed(1) : 0,
+      helicoptero_percentual: kpisSalv.total_salvamentos ? ((kpisSalv.total_helicoptero / kpisSalv.total_salvamentos) * 100).toFixed(1) : 0,
+      quadriciclo_percentual: kpisSalv.total_salvamentos ? ((kpisSalv.total_quadriciclo / kpisSalv.total_salvamentos) * 100).toFixed(1) : 0,
       prevencoes: kpisInd.total_prevencoes || 0,
       agua_viva: kpisInd.total_agua_viva || 0,
       pessoas_encontradas: kpisInd.total_pessoas_encontradas || 0,
@@ -395,6 +401,8 @@ router.get('/salvamentos', (req, res) => {
     guarita,
     bandeira,
     usou_moto,
+    usou_helicoptero,
+    usou_quadriciclo,
     tipo,
     busca,
     pagina = 1,
@@ -451,6 +459,14 @@ router.get('/salvamentos', (req, res) => {
     conditions.push('s.usou_motoaquatica = ?');
     params.push(usou_moto === 'true' || usou_moto === '1' ? 1 : 0);
   }
+  if (usou_helicoptero !== undefined && usou_helicoptero !== '') {
+    conditions.push('s.usou_helicoptero = ?');
+    params.push(usou_helicoptero === 'true' || usou_helicoptero === '1' ? 1 : 0);
+  }
+  if (usou_quadriciclo !== undefined && usou_quadriciclo !== '') {
+    conditions.push('s.usou_quadriciclo = ?');
+    params.push(usou_quadriciclo === 'true' || usou_quadriciclo === '1' ? 1 : 0);
+  }
   if (tipo && tipo !== 'Todos') {
     conditions.push('s.tipo_salvamento = ?');
     params.push(tipo);
@@ -462,14 +478,19 @@ router.get('/salvamentos', (req, res) => {
 
   const whereClause = conditions.length ? `WHERE ${conditions.join(' AND ')}` : '';
 
-  // Total de itens
+  // Total de itens e contagem de equipamentos empregados no filtro atual
   const countStmt = db.prepare(`
-    SELECT COUNT(*) as total 
+    SELECT 
+      COUNT(*) as total,
+      SUM(CASE WHEN s.usou_motoaquatica = 1 THEN 1 ELSE 0 END) as total_moto,
+      SUM(CASE WHEN s.usou_helicoptero = 1 THEN 1 ELSE 0 END) as total_helicoptero,
+      SUM(CASE WHEN s.usou_quadriciclo = 1 THEN 1 ELSE 0 END) as total_quadriciclo
     FROM salvamentos s
     JOIN balnearios b ON b.id = s.balneario_id
     ${whereClause}
   `);
-  const total = countStmt.get(...params).total;
+  const countRow = countStmt.get(...params);
+  const total = countRow.total || 0;
 
   // Itens paginados
   const offset = (parseInt(pagina, 10) - 1) * parseInt(limite, 10);
@@ -484,6 +505,9 @@ router.get('/salvamentos', (req, res) => {
       s.hora_ocorrencia,
       s.codigo_guarita,
       s.usou_motoaquatica,
+      s.usou_helicoptero,
+      s.usou_quadriciclo,
+      s.equipamentos_empregados,
       s.tipo_salvamento,
       s.grau_afogamento,
       s.bandeira,
@@ -514,6 +538,12 @@ router.get('/salvamentos', (req, res) => {
     pagina: parseInt(pagina, 10),
     limite: parseInt(limite, 10),
     paginas: Math.ceil(total / parseInt(limite, 10)),
+    contagem_equipamentos: {
+      total,
+      motoaquatica: countRow.total_moto || 0,
+      helicoptero: countRow.total_helicoptero || 0,
+      quadriciclo: countRow.total_quadriciclo || 0
+    },
     itens
   });
 });
@@ -560,8 +590,17 @@ router.get('/estatisticas', (req, res) => {
 
   const whereSql = conditions.length > 0 ? `WHERE ${conditions.join(' AND ')}` : '';
 
-  // Total geral para exibição clara de operação vazia
-  const totalSalvamentos = (db.prepare(`SELECT COUNT(*) as total FROM salvamentos ${whereSql}`).get(...params) || {}).total || 0;
+  // Total geral para exibição clara de operação vazia e contagem de equipamentos
+  const equipStats = db.prepare(`
+    SELECT
+      COUNT(*) as total,
+      SUM(CASE WHEN usou_motoaquatica = 1 THEN 1 ELSE 0 END) as motoaquatica,
+      SUM(CASE WHEN usou_helicoptero = 1 THEN 1 ELSE 0 END) as helicoptero,
+      SUM(CASE WHEN usou_quadriciclo = 1 THEN 1 ELSE 0 END) as quadriciclo
+    FROM salvamentos
+    ${whereSql}
+  `).get(...params) || {};
+  const totalSalvamentos = equipStats.total || 0;
 
   // 1. Por Direção do Vento
   const ventos = db.prepare(`
@@ -579,7 +618,9 @@ router.get('/estatisticas', (req, res) => {
     SELECT 
       bandeira,
       COUNT(*) as quantidade,
-      SUM(CASE WHEN usou_motoaquatica = 1 THEN 1 ELSE 0 END) as com_moto
+      SUM(CASE WHEN usou_motoaquatica = 1 THEN 1 ELSE 0 END) as com_moto,
+      SUM(CASE WHEN usou_helicoptero = 1 THEN 1 ELSE 0 END) as com_helicoptero,
+      SUM(CASE WHEN usou_quadriciclo = 1 THEN 1 ELSE 0 END) as com_quadriciclo
     FROM salvamentos
     ${whereSql}
     GROUP BY bandeira
@@ -642,6 +683,12 @@ router.get('/estatisticas', (req, res) => {
   res.json({
     operacao: op ? { id: op.id, numero_operacao: op.numero_operacao, nome: op.nome } : null,
     total_salvamentos: totalSalvamentos,
+    equipamentos: {
+      total_salvamentos: totalSalvamentos,
+      motoaquatica: equipStats.motoaquatica || 0,
+      helicoptero: equipStats.helicoptero || 0,
+      quadriciclo: equipStats.quadriciclo || 0
+    },
     ventos,
     bandeiras,
     faixa_etaria: faixaEtaria,
@@ -747,7 +794,8 @@ router.post('/salvamentos', async (req, res) => {
     const insertStmt = db.prepare(`
       INSERT INTO salvamentos (
         operacao_id, temporada, num_ocorrencia, data_ocorrencia, hora_ocorrencia,
-        hora_registro, dia_semana, balneario_id, codigo_guarita, usou_motoaquatica,
+        hora_registro, dia_semana, balneario_id, codigo_guarita,
+        usou_motoaquatica, usou_helicoptero, usou_quadriciclo,
         equipamentos_empregados, tipo_salvamento, grau_afogamento, bandeira,
         perigos_associados, local_ocorrencia, distancia_esquerda_m, distancia_direita_m,
         historico_ocorrencia, gv_preencheu, vitima_nome, vitima_sexo, vitima_idade,
@@ -755,7 +803,8 @@ router.post('/salvamentos', async (req, res) => {
         vento_graus, vento_direcao
       ) VALUES (
         ?, ?, ?, ?, ?,
-        ?, ?, ?, ?, ?,
+        ?, ?, ?, ?,
+        ?, ?, ?,
         ?, ?, ?, ?,
         ?, ?, ?, ?,
         ?, ?, ?, ?, ?,
@@ -765,9 +814,17 @@ router.post('/salvamentos', async (req, res) => {
       ON CONFLICT(operacao_id, num_ocorrencia) DO UPDATE SET
         vitima_nome = excluded.vitima_nome,
         tipo_salvamento = excluded.tipo_salvamento,
-        usou_motoaquatica = excluded.usou_motoaquatica
+        equipamentos_empregados = excluded.equipamentos_empregados,
+        usou_motoaquatica = excluded.usou_motoaquatica,
+        usou_helicoptero = excluded.usou_helicoptero,
+        usou_quadriciclo = excluded.usou_quadriciclo
       RETURNING id
     `);
+
+    const equipTexto = data.equipamentos_empregados || '';
+    const usouMoto = data.usou_motoaquatica || /MOTO\s*AQU[ÁA]TICA|JET\s*SKI/i.test(equipTexto) ? 1 : 0;
+    const usouHeli = data.usou_helicoptero || /HELIC[ÓO]PTERO|AERONAVE|ARCANJO/i.test(equipTexto) ? 1 : 0;
+    const usouQuad = data.usou_quadriciclo || /QUADRICICLO/i.test(equipTexto) ? 1 : 0;
 
     const result = insertStmt.get(
       op.id,
@@ -779,7 +836,9 @@ router.post('/salvamentos', async (req, res) => {
       data.dia_semana || null,
       balnearioId,
       data.codigo_guarita || 'S/N',
-      data.usou_motoaquatica ? 1 : 0,
+      usouMoto,
+      usouHeli,
+      usouQuad,
       data.equipamentos_empregados || null,
       data.tipo_salvamento || 'RESGATE',
       data.grau_afogamento || null,
@@ -924,7 +983,10 @@ router.put('/salvamentos/:id', (req, res) => {
           hora_ocorrencia = ?,
           balneario_id = ?,
           codigo_guarita = ?,
+          equipamentos_empregados = ?,
           usou_motoaquatica = ?,
+          usou_helicoptero = ?,
+          usou_quadriciclo = ?,
           tipo_salvamento = ?,
           grau_afogamento = ?,
           bandeira = ?,
@@ -945,7 +1007,10 @@ router.put('/salvamentos/:id', (req, res) => {
         horaOcorrencia,
         balnearioId,
         codigoGuarita,
+        data.equipamentos_empregados !== undefined ? (data.equipamentos_empregados || null) : existing.equipamentos_empregados,
         data.usou_motoaquatica ? 1 : 0,
+        data.usou_helicoptero ? 1 : 0,
+        data.usou_quadriciclo ? 1 : 0,
         data.tipo_salvamento || existing.tipo_salvamento || 'RESGATE',
         isNaN(grauAfogamento) ? null : grauAfogamento,
         (data.bandeira || existing.bandeira || 'AMARELA').toUpperCase(),

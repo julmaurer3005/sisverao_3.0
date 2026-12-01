@@ -57,6 +57,8 @@ function initSchema() {
       balneario_id INTEGER NOT NULL REFERENCES balnearios(id),
       codigo_guarita TEXT NOT NULL,
       usou_motoaquatica INTEGER NOT NULL DEFAULT 0,
+      usou_helicoptero INTEGER NOT NULL DEFAULT 0,
+      usou_quadriciclo INTEGER NOT NULL DEFAULT 0,
       equipamentos_empregados TEXT,
       tipo_salvamento TEXT NOT NULL DEFAULT 'RESGATE',
       grau_afogamento INTEGER,
@@ -204,6 +206,15 @@ function initSchema() {
   }
   if (!cols.includes('data_fim_pre')) {
     db.exec('ALTER TABLE operacoes ADD COLUMN data_fim_pre TEXT;');
+  }
+
+  // Migração segura para adicionar colunas de equipamentos específicos (Helicóptero e Quadriciclo)
+  const salvCols = db.prepare('PRAGMA table_info(salvamentos)').all().map(c => c.name);
+  if (!salvCols.includes('usou_helicoptero')) {
+    db.exec('ALTER TABLE salvamentos ADD COLUMN usou_helicoptero INTEGER NOT NULL DEFAULT 0;');
+  }
+  if (!salvCols.includes('usou_quadriciclo')) {
+    db.exec('ALTER TABLE salvamentos ADD COLUMN usou_quadriciclo INTEGER NOT NULL DEFAULT 0;');
   }
 
   console.log('✅ Esquema do banco de dados inicializado com sucesso.');

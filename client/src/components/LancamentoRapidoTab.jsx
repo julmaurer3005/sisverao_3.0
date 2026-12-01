@@ -228,14 +228,42 @@ NOME DA VÍTIMA: GEOVANA MASUIM..."
                   <label style={{ color: 'var(--text-muted)' }}>Tipo de Ocorrência:</label>
                   <div style={{ fontWeight: 700, color: '#ef233c' }}>{formData.tipo_salvamento}</div>
                 </div>
-                <div>
-                  <label style={{ color: 'var(--text-muted)' }}>Emprego de Motoaquática:</label>
-                  <div>
-                    {formData.usou_motoaquatica ? (
-                      <span className="badge badge-moto">Sim (Jet Ski utilizado)</span>
-                    ) : (
-                      <span className="badge badge-dark">Não</span>
-                    )}
+                <div style={{ gridColumn: '1 / -1', borderTop: '1px solid var(--border-color)', paddingTop: '0.75rem' }}>
+                  <label style={{ color: 'var(--text-muted)', display: 'block', marginBottom: '0.35rem' }}>
+                    Equipamento Empregado no Resgate:
+                  </label>
+                  <input
+                    type="text"
+                    value={formData.equipamentos_empregados || ''}
+                    onChange={(e) => setFormData({ ...formData, equipamentos_empregados: e.target.value })}
+                    placeholder="Ex: FLUTUADOR, NADADEIRAS, MOTO AQUÁTICA, HELICÓPTERO, QUADRICICLO"
+                    style={{ width: '100%', background: '#080d1a', border: '1px solid var(--border-color)', color: 'white', padding: '0.4rem', borderRadius: '4px', marginBottom: '0.5rem' }}
+                  />
+                  <div style={{ display: 'flex', gap: '1rem', flexWrap: 'wrap', alignItems: 'center' }}>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer', color: 'white' }}>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(formData.usou_motoaquatica)}
+                        onChange={(e) => setFormData({ ...formData, usou_motoaquatica: e.target.checked })}
+                      />
+                      <span>Motoaquática</span>
+                    </label>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer', color: 'white' }}>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(formData.usou_helicoptero)}
+                        onChange={(e) => setFormData({ ...formData, usou_helicoptero: e.target.checked })}
+                      />
+                      <span>Helicóptero</span>
+                    </label>
+                    <label style={{ display: 'flex', alignItems: 'center', gap: '0.4rem', cursor: 'pointer', color: 'white' }}>
+                      <input
+                        type="checkbox"
+                        checked={Boolean(formData.usou_quadriciclo)}
+                        onChange={(e) => setFormData({ ...formData, usou_quadriciclo: e.target.checked })}
+                      />
+                      <span>Quadriciclo</span>
+                    </label>
                   </div>
                 </div>
               </div>

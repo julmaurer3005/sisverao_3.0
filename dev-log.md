@@ -4,6 +4,23 @@
 > **Stack**: Node.js + Express (Backend) · SQLite local (migração direta para PostgreSQL) · React + Vite (Frontend)
 > **Última atualização**: 2026-11-30
 
+## ✅ FEATURE — Inclusão e Contagem de Helicóptero e Quadriciclo nos Equipamentos Empregados — 2026-11-30
+> **Contexto:** Solicitação do usuário para expandir o rastreamento e contagem de equipamentos empregados no resgate além da Motoaquática, passando a identificar e contabilizar **Helicóptero** e **Quadriciclo** no parser do e193, banco, relatórios e gráficos.
+- **Banco de Dados (`server/src/db/schema.js`):**
+  - Adicionadas colunas `usou_helicoptero` e `usou_quadriciclo` (`INTEGER NOT NULL DEFAULT 0`) na tabela `salvamentos` com migração automática segura (`ALTER TABLE`).
+- **Smart Text Parser (`server/src/parsers/e193Parser.js`):**
+  - Identificação automática de `HELICÓPTERO` (`HELICÓPTERO|AERONAVE|ARCANJO`) e `QUADRICICLO` a partir do campo `EQUIPAMENTO EMPREGADO NO RESGATE:` e também do `HISTÓRICO DA OCORRÊNCIA`.
+- **API (`server/src/routes/api.js`):**
+  - `GET /api/salvamentos`: novos filtros `usou_helicoptero` e `usou_quadriciclo` e retorno do bloco `contagem_equipamentos` (`total`, `motoaquatica`, `helicoptero`, `quadriciclo`) sobre o filtro ativo.
+  - `POST /api/salvamentos` e `PUT /api/salvamentos/:id`: persistência completa de `equipamentos_empregados`, `usou_motoaquatica`, `usou_helicoptero` e `usou_quadriciclo`.
+  - `GET /api/dashboard` e `GET /api/estatisticas`: inclusão das contagens de Helicóptero e Quadriciclo nos KPIs e cruzamento por bandeira.
+- **Frontend (`ExploradorTab.jsx`, `LancamentoRapidoTab.jsx`, `InteligenciaTab.jsx`):**
+  - **Explorador Geral:** filtros dedicados para Helicóptero e Quadriciclo, barra de contagem de equipamentos no filtro atual, coluna `Equipamentos` com badges, exportação CSV ampliada e campos no modal de Detalhes e Edição.
+  - **Lançamento Rápido:** revisão/edição de `equipamentos_empregados` e marcação de Motoaquática, Helicóptero e Quadriciclo antes de gravar.
+  - **Inteligência Climática & Gráficos:** badges totais e colunas de Helicóptero e Quadriciclo na tabela por bandeira.
+
+---
+
 ## ✅ FEATURE — Edição e Exclusão de Registros de Salvamento no Explorador Geral — 2026-11-30
 > **Contexto:** Após confirmação do usuário ("perfeito") sobre o comparativo exclusivo da Alta Temporada e a seleção padrão da Operação Ativa, adicionamos gerenciamento completo de edição e exclusão de ocorrências no Explorador Geral.
 - **Backend (`server/src/routes/api.js`):**
