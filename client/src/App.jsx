@@ -1,4 +1,4 @@
-import React, { useState, useEffect } from 'react';
+import React, { useState, useEffect, useRef } from 'react';
 import { LayoutDashboard, Sparkles, Database, BarChart3, Shield, Flame, Settings, Clock, FileText, Tv, Pause, Play, SkipForward, X, HardDriveDownload, Smartphone } from 'lucide-react';
 import PreliminarTab from './components/PreliminarTab';
 import ResumoDiarioTab from './components/ResumoDiarioTab';
@@ -16,9 +16,24 @@ const getTodayIso = () => {
   return `${y}-${m}-${day}`;
 };
 
+const getFaseAtualOperacao = (op, refDate = getTodayIso()) => {
+  if (!op) return 'Total';
+  if (op.data_inicio_pre && op.data_fim_pre && refDate >= op.data_inicio_pre && refDate <= op.data_fim_pre) {
+    return 'Pre';
+  }
+  if (op.data_inicio_alta && op.data_fim_alta && refDate >= op.data_inicio_alta && refDate <= op.data_fim_alta) {
+    return 'Alta';
+  }
+  if (op.data_inicio_baixa && op.data_fim_baixa && refDate >= op.data_inicio_baixa && refDate <= op.data_fim_baixa) {
+    return 'Baixa';
+  }
+  return 'Total';
+};
+
 export default function App() {
   const [activeTab, setActiveTab] = useState('resumo_diario');
-  const [temporada, setTemporada] = useState('Total'); // 'Total' | 'Alta' | 'Baixa'
+  const [temporada, setTemporada] = useState('Total'); // 'Total' | 'Pre' | 'Alta' | 'Baixa'
+  const autoTemporadaOpIdRef = useRef(null);
   const [dataRef, setDataRef] = useState(getTodayIso());
   const [fraseBuenas, setFraseBuenas] = useState('');
   const [operacaoAtiva, setOperacaoAtiva] = useState(null);
@@ -94,8 +109,16 @@ export default function App() {
         return r.json();
       })
       .then(d => {
-        if (d && d.operacao) setOperacaoAtiva(d.operacao);
-        else setOperacaoAtiva({ numero_operacao: 10, nome: '10ª Operação Verão', ano_inicio: 2026, ano_fim: 2027 });
+        if (d && d.operacao) {
+          setOperacaoAtiva(d.operacao);
+          const opKey = d.operacao.id ?? d.operacao.numero_operacao ?? 'default';
+          if (autoTemporadaOpIdRef.current !== opKey) {
+            autoTemporadaOpIdRef.current = opKey;
+            setTemporada(getFaseAtualOperacao(d.operacao));
+          }
+        } else {
+          setOperacaoAtiva({ numero_operacao: 10, nome: '10ª Operação Verão', ano_inicio: 2026, ano_fim: 2027 });
+        }
       })
       .catch(() => {
         setOperacaoAtiva({ numero_operacao: 10, nome: '10ª Operação Verão', ano_inicio: 2026, ano_fim: 2027 });
@@ -264,7 +287,7 @@ export default function App() {
           onClick={() => setActiveTab('lancamento')}
         >
           <Sparkles size={18} />
-          Lançamento Rápido (Parser e193)
+          Lançamento Rápido
         </button>
 
         <button

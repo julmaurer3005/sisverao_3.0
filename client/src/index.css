@@ -333,7 +333,8 @@ body {
 .preliminar-table td.td-qty {
   text-align: right;
   font-weight: 700;
-  font-family: var(--font-mono);
+  font-family: var(--font-body);
+  font-variant-numeric: tabular-nums;
 }
 
 .preliminar-total-norte {
