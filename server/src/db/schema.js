@@ -40,6 +40,8 @@ function initSchema() {
       id INTEGER PRIMARY KEY AUTOINCREMENT,
       codigo TEXT NOT NULL,
       balneario_id INTEGER NOT NULL REFERENCES balnearios(id) ON DELETE RESTRICT,
+      latitude REAL,
+      longitude REAL,
       ativa INTEGER DEFAULT 1,
       UNIQUE(codigo, balneario_id)
     );
@@ -215,6 +217,15 @@ function initSchema() {
   }
   if (!salvCols.includes('usou_quadriciclo')) {
     db.exec('ALTER TABLE salvamentos ADD COLUMN usou_quadriciclo INTEGER NOT NULL DEFAULT 0;');
+  }
+
+  // Migração segura para adicionar coordenadas em guaritas
+  const guaritaCols = db.prepare('PRAGMA table_info(guaritas)').all().map(c => c.name);
+  if (!guaritaCols.includes('latitude')) {
+    db.exec('ALTER TABLE guaritas ADD COLUMN latitude REAL;');
+  }
+  if (!guaritaCols.includes('longitude')) {
+    db.exec('ALTER TABLE guaritas ADD COLUMN longitude REAL;');
   }
 
   console.log('✅ Esquema do banco de dados inicializado com sucesso.');

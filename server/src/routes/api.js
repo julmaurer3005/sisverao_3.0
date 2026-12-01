@@ -1,6 +1,7 @@
 const express = require('express');
+const fs = require('fs');
 const router = express.Router();
-const { db } = require('../db/connection');
+const { db, dbPath } = require('../db/connection');
 const { parseE193Occurrence } = require('../parsers/e193Parser');
 const { parseDailyReport } = require('../parsers/dailyReportParser');
 const { fetchWeatherForCity, degToCompass } = require('../services/weatherService');
@@ -703,6 +704,103 @@ router.get('/analytics', (req, res) => {
   try {
     const result = getAnalyticsDashboard(req.query);
     res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- 6.2 ALERTAS PREDITIVOS DE RISCO CLIMÁTICO ---
+router.get('/alertas-risco', async (req, res) => {
+  try {
+    // Histórico consolidado por direção de vento nas operações anteriores
+    const totalComVento = (db.prepare("SELECT COUNT(*) as c FROM salvamentos WHERE vento_direcao IS NOT NULL AND TRIM(vento_direcao) != ''").get() || {}).c || 1;
+    const ventosHist = db.prepare(`
+      SELECT vento_direcao as direcao, COUNT(*) as qtd
+      FROM salvamentos
+      WHERE vento_direcao IS NOT NULL AND TRIM(vento_direcao) != ''
+      GROUP BY vento_direcao
+      ORDER BY qtd DESC
+    `).all();
+    const mapVentoPct = new Map();
+    ventosHist.forEach(v => mapVentoPct.set(v.direcao.toLowerCase(), Number(((v.qtd / totalComVento) * 100).toFixed(1))));
+
+    const polos = [
+      { nome: 'Torres', litoral: 'Norte' },
+      { nome: 'Capão da Canoa', litoral: 'Norte' },
+      { nome: 'Tramandaí', litoral: 'Norte' },
+      { nome: 'Rio Grande', label: 'Cassino (Rio Grande)', litoral: 'Sul' }
+    ];
+
+    const alertas = [];
+    const climas = await Promise.all(
+      polos.map(async (p) => {
+        try {
+          const w = await fetchWeatherForCity(p.nome);
+          return { ...p, clima: w };
+        } catch {
+          return { ...p, clima: null };
+        }
+      })
+    );
+
+    climas.forEach(({ nome, label, litoral, clima }) => {
+      if (!clima) return;
+      const dir = clima.vento_direcao || '';
+      const pctHist = mapVentoPct.get(dir.toLowerCase()) || 0;
+      const temp = Number(clima.temperatura_c) || 0;
+      const velKmh = clima.vento_velocidade_ms ? Math.round(clima.vento_velocidade_ms * 3.6) : 0;
+
+      let nivel = 'baixo';
+      if ((dir.toLowerCase().includes('nordeste') || dir.toLowerCase().includes('leste')) && (velKmh >= 20 || temp >= 27)) {
+        nivel = 'alto';
+      } else if (velKmh >= 18 || temp >= 28 || pctHist >= 20) {
+        nivel = 'medio';
+      }
+
+      alertas.push({
+        local: label || nome,
+        litoral,
+        nivel,
+        temperatura_c: clima.temperatura_c,
+        condicao_clima: clima.condicao_clima,
+        vento_direcao: dir,
+        vento_kmh: velKmh,
+        pct_historico_vento: pctHist,
+        mensagem: `Vento ${dir} (${velKmh} km/h) e ${clima.temperatura_c}°C — direção associada a ${pctHist}% dos salvamentos históricos.`
+      });
+    });
+
+    // Fallback inteligente baseado no histórico caso OpenWeatherMap esteja sem conexão
+    if (alertas.length === 0 && ventosHist.length > 0) {
+      const topVento = ventosHist[0];
+      const topPct = mapVentoPct.get(topVento.direcao.toLowerCase()) || 0;
+      alertas.push({
+        local: 'Costa Gaúcha (Inteligência Histórica)',
+        litoral: 'Geral',
+        nivel: 'medio',
+        temperatura_c: null,
+        condicao_clima: 'Monitoramento offline',
+        vento_direcao: topVento.direcao,
+        vento_kmh: null,
+        pct_historico_vento: topPct,
+        mensagem: `Padrão histórico (7ª–9ª Op.): Vento ${topVento.direcao} concentra ${topPct}% dos salvamentos (${topVento.qtd} ocorrências). Atenção redobrada entre 15h e 18h.`
+      });
+    }
+
+    res.json({ success: true, atualizado_em: new Date().toISOString(), alertas });
+  } catch (err) {
+    res.status(500).json({ success: false, error: err.message });
+  }
+});
+
+// --- 6.3 BACKUP 1-CLIQUE DO BANCO SQLITE ---
+router.get('/backup/sqlite', (req, res) => {
+  try {
+    if (!fs.existsSync(dbPath)) {
+      return res.status(404).json({ error: 'Arquivo de banco de dados não encontrado.' });
+    }
+    const dataTag = getTodayDateIso();
+    res.download(dbPath, `sisverao_backup_${dataTag}.sqlite`);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

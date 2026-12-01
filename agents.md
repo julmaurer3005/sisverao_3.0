@@ -30,9 +30,10 @@ Regras: anuncie após atualizar ("📝 Dev log atualizado — [resumo]"); faça 
 _Última atualização: 2026-12-01 por Antigravity_
 
 ## Em Andamento
-- Próximo passo: Entrega 2 (Otimização Mobile / PWA e Modo Sala de Situação) e Entrega 3 (Ingestão das coordenadas das guaritas ativas e Mapa de Calor da Costa Gaúcha & Águas Internas).
+- Próximo passo (próxima etapa): Dossiê / Relatório Executivo em PDF com 1 clique para despacho com a Chefia e Comando-Geral.
 
 ## Concluído
+- [Antigravity] 2026-12-01 — Entregas 2 e 3 concluídas: ingestão das 332 guaritas (297 ativas com GPS + 35 inativas) e centroides de 57 balneários, Mapa de Calor interativo (Leaflet) da Costa Gaúcha & Águas Internas no Dashboard Analítico, Radar Preditivo de Risco Climático (`/api/alertas-risco`), Backup SQLite 1-clique (`/api/backup/sqlite`), PWA instalável + otimização mobile-first e Modo Sala de Situação (Tela Cheia / TV com rotação automática).
 - [Antigravity] 2026-12-01 — Entrega 1 do Dashboard Analítico (BI): instalação do `recharts`, criação de `analyticsService.js` + `GET /api/analytics` e nova aba `Dashboard Analítico (BI)` com filtros globais, KPIs com delta %, comparativo multi-operações (7ª a 10ª), curva diária Salvamentos vs Prevenções, donut de equipamentos (Motoaquática, Helicóptero e Quadriciclo), rankings Top 10 Praias/Guaritas, distribuição horária (pico 15h–18h), ventos e perfil demográfico.
 - [Antigravity] 2026-11-30 — Inclusão de `HELICÓPTERO` e `QUADRICICLO` (além de Motoaquática) em `equipamentos_empregados`, com migração de schema (`usou_helicoptero`, `usou_quadriciclo`), detecção automática no parser e193, filtros e barra de contagem em tempo real no Explorador Geral, revisão no Lançamento Rápido e estatísticas no Painel de Inteligência Climática.
 - [Antigravity] 2026-11-30 — Implementação completa de Edição (`PUT /api/salvamentos/:id`) e Exclusão (`DELETE /api/salvamentos/:id`) de ocorrências no Explorador Geral, incluindo edição relacional 1:N da equipe de guarda-vidas (`salvamento_guarda_vidas`), modal de confirmação de exclusão e sincronização automática com os demais painéis.

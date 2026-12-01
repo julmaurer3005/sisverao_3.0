@@ -540,6 +540,79 @@ function getAnalyticsDashboard(filters = {}) {
     ORDER BY numero_operacao ASC
   `).all(...(litoral && litoral !== 'Todos' ? [litoral] : []));
 
+  // 8. Dados Geoespaciais: Guaritas Ativas (com coordenadas GPS) cruzadas com Salvamentos do filtro atual
+  const salvByGuaritaRows = db.prepare(`
+    SELECT
+      UPPER(TRIM(s.codigo_guarita)) as codigo,
+      COUNT(*) as salvamentos,
+      SUM(CASE WHEN s.usou_motoaquatica = 1 THEN 1 ELSE 0 END) as motoaquatica,
+      SUM(CASE WHEN s.usou_helicoptero = 1 THEN 1 ELSE 0 END) as helicoptero,
+      SUM(CASE WHEN s.usou_quadriciclo = 1 THEN 1 ELSE 0 END) as quadriciclo
+    FROM salvamentos s
+    JOIN balnearios b ON b.id = s.balneario_id
+    ${salvWhere}
+    GROUP BY UPPER(TRIM(s.codigo_guarita))
+  `).all(...salvParams);
+
+  const mapSalvGuarita = new Map();
+  salvByGuaritaRows.forEach(r => mapSalvGuarita.set(r.codigo, r));
+
+  const gConds = ['g.ativa = 1', 'g.latitude IS NOT NULL', 'g.longitude IS NOT NULL'];
+  const gParams = [];
+  if (litoral && litoral !== 'Todos') {
+    gConds.push('b.litoral = ?');
+    gParams.push(litoral);
+  }
+  if (bbm && bbm !== 'Todos') {
+    gConds.push('b.bbm = ?');
+    gParams.push(bbm);
+  }
+
+  const guaritasAtivasRows = db.prepare(`
+    SELECT
+      g.id,
+      g.codigo,
+      g.latitude,
+      g.longitude,
+      b.nome as praia,
+      b.cidade,
+      b.bbm,
+      b.litoral
+    FROM guaritas g
+    JOIN balnearios b ON b.id = g.balneario_id
+    WHERE ${gConds.join(' AND ')}
+    ORDER BY g.codigo ASC
+  `).all(...gParams);
+
+  const mapaGuaritas = guaritasAtivasRows.map(g => {
+    const stats = mapSalvGuarita.get(g.codigo.toUpperCase()) || {};
+    return {
+      id: g.id,
+      codigo: g.codigo,
+      lat: g.latitude,
+      lng: g.longitude,
+      praia: g.praia,
+      cidade: g.cidade,
+      bbm: g.bbm,
+      litoral: g.litoral,
+      salvamentos: stats.salvamentos || 0,
+      motoaquatica: stats.motoaquatica || 0,
+      helicoptero: stats.helicoptero || 0,
+      quadriciclo: stats.quadriciclo || 0
+    };
+  });
+
+  const resumoGuaritas = db.prepare(`
+    SELECT
+      SUM(CASE WHEN g.ativa = 1 AND g.latitude IS NOT NULL THEN 1 ELSE 0 END) as ativas_total,
+      SUM(CASE WHEN g.ativa = 1 AND g.latitude IS NOT NULL AND b.litoral = 'Norte' THEN 1 ELSE 0 END) as ativas_norte,
+      SUM(CASE WHEN g.ativa = 1 AND g.latitude IS NOT NULL AND b.litoral = 'Sul' THEN 1 ELSE 0 END) as ativas_sul,
+      SUM(CASE WHEN g.ativa = 1 AND g.latitude IS NOT NULL AND b.litoral = 'AI' THEN 1 ELSE 0 END) as ativas_ai,
+      SUM(CASE WHEN g.ativa = 0 OR g.latitude IS NULL THEN 1 ELSE 0 END) as inativas_total
+    FROM guaritas g
+    JOIN balnearios b ON b.id = g.balneario_id
+  `).get() || {};
+
   return {
     filtro_aplicado: {
       operacao: isTodasOps ? 'todas' : (op ? op.numero_operacao : null),
@@ -582,7 +655,9 @@ function getAnalyticsDashboard(filters = {}) {
     ventos,
     perfil_faixa_etaria: perfilFaixaEtaria,
     graus_afogamento: grausAfogamento,
-    top_ufs: topUfs
+    top_ufs: topUfs,
+    mapa_guaritas: mapaGuaritas,
+    resumo_guaritas: resumoGuaritas
   };
 }
 

@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { LayoutDashboard, Sparkles, Database, BarChart3, Shield, Flame, Settings, Clock, FileText } from 'lucide-react';
+import { LayoutDashboard, Sparkles, Database, BarChart3, Shield, Flame, Settings, Clock, FileText, Tv, Pause, Play, SkipForward, X, HardDriveDownload, Smartphone } from 'lucide-react';
 import PreliminarTab from './components/PreliminarTab';
 import ResumoDiarioTab from './components/ResumoDiarioTab';
 import LancamentoRapidoTab from './components/LancamentoRapidoTab';
@@ -24,6 +24,66 @@ export default function App() {
   const [operacaoAtiva, setOperacaoAtiva] = useState(null);
   const [isConfigOpen, setIsConfigOpen] = useState(false);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
+
+  // Modo Sala de Situação (Tela Cheia / TV)
+  const [tvMode, setTvMode] = useState(false);
+  const [tvPaused, setTvPaused] = useState(false);
+  const tvSlides = ['analytics', 'resumo_diario', 'preliminar'];
+
+  // Prompt de instalação PWA (Mobile / Desktop)
+  const [installPrompt, setInstallPrompt] = useState(null);
+
+  useEffect(() => {
+    const handler = (e) => {
+      e.preventDefault();
+      setInstallPrompt(e);
+    };
+    window.addEventListener('beforeinstallprompt', handler);
+    return () => window.removeEventListener('beforeinstallprompt', handler);
+  }, []);
+
+  // Rotação automática das telas no Modo Sala de Situação (a cada 25 segundos)
+  useEffect(() => {
+    if (!tvMode || tvPaused) return;
+    const timer = setInterval(() => {
+      setActiveTab((prev) => {
+        const idx = tvSlides.indexOf(prev);
+        return tvSlides[(idx + 1) % tvSlides.length];
+      });
+    }, 25000);
+    return () => clearInterval(timer);
+  }, [tvMode, tvPaused]);
+
+  const handleToggleTvMode = async () => {
+    if (!tvMode) {
+      setTvMode(true);
+      setTvPaused(false);
+      if (!tvSlides.includes(activeTab)) setActiveTab('analytics');
+      try {
+        if (document.documentElement.requestFullscreen) {
+          await document.documentElement.requestFullscreen();
+        }
+      } catch {
+        // Ignora caso o navegador bloqueie fullscreen automático
+      }
+    } else {
+      setTvMode(false);
+      try {
+        if (document.fullscreenElement && document.exitFullscreen) {
+          await document.exitFullscreen();
+        }
+      } catch {
+        // ignore
+      }
+    }
+  };
+
+  const handleInstallPwa = async () => {
+    if (!installPrompt) return;
+    installPrompt.prompt();
+    await installPrompt.userChoice;
+    setInstallPrompt(null);
+  };
 
   // Busca dados de status / operação ativa
   const loadOperacao = () => {
@@ -71,7 +131,7 @@ export default function App() {
   };
 
   return (
-    <div className="app-container">
+    <div className={`app-container ${tvMode ? 'tv-mode' : ''}`}>
       {/* Header Institucional CBMRS */}
       <header className="header-top">
         <div className="brand-wrapper">
@@ -87,33 +147,97 @@ export default function App() {
           </div>
         </div>
 
-        <div style={{ display: 'flex', alignItems: 'center', gap: '1rem', marginLeft: 'auto', flexWrap: 'wrap' }}>
+        <div style={{ display: 'flex', alignItems: 'center', gap: '0.6rem', marginLeft: 'auto', flexWrap: 'wrap' }}>
           {/* Banner Buenas Gaúcho */}
-          {fraseBuenas && (
+          {fraseBuenas && !tvMode && (
             <div className="buenas-banner">
               <span>🧉</span> {fraseBuenas}
             </div>
           )}
 
-          {/* Botão de Configuração de Operação & Marcos de Alta Temporada */}
+          {/* Botão Instalar App (PWA) */}
+          {installPrompt && (
+            <button
+              onClick={handleInstallPwa}
+              className="btn-secondary"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                fontSize: '0.8rem',
+                padding: '0.45rem 0.75rem',
+                borderColor: '#2ec4b6',
+                color: '#2ec4b6'
+              }}
+              title="Instalar o SISVERÃO como aplicativo no celular ou desktop"
+            >
+              <Smartphone size={15} />
+              <span>Instalar App</span>
+            </button>
+          )}
+
+          {/* Botão Sala de Situação (Tela Cheia / TV) */}
           <button
-            onClick={() => setIsConfigOpen(true)}
+            onClick={handleToggleTvMode}
             className="btn-secondary"
             style={{
               display: 'flex',
               alignItems: 'center',
-              gap: '0.45rem',
-              fontSize: '0.82rem',
-              padding: '0.45rem 0.85rem',
-              borderColor: 'var(--cbm-yellow)',
-              color: 'var(--cbm-yellow)',
-              background: 'rgba(255, 183, 3, 0.08)'
+              gap: '0.4rem',
+              fontSize: '0.8rem',
+              padding: '0.45rem 0.75rem',
+              borderColor: tvMode ? '#ef233c' : 'rgba(56, 189, 248, 0.45)',
+              color: tvMode ? '#fca5a5' : '#38bdf8',
+              background: tvMode ? 'rgba(239, 35, 60, 0.16)' : 'rgba(56, 189, 248, 0.08)'
             }}
-            title="Definir início e fim da Alta Temporada e gerenciar operações"
+            title="Alterna tela cheia com rotação automática para monitores da Sala de Operações"
           >
-            <Settings size={15} />
-            <span>Configurar Operação</span>
+            <Tv size={15} />
+            <span>{tvMode ? 'Sair Sala TV' : 'Sala de Situação'}</span>
           </button>
+
+          {/* Botão Backup SQLite 1-Clique */}
+          {!tvMode && (
+            <a
+              href="/api/backup/sqlite"
+              download
+              className="btn-secondary"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.4rem',
+                fontSize: '0.8rem',
+                padding: '0.45rem 0.75rem',
+                textDecoration: 'none'
+              }}
+              title="Baixar cópia de segurança completa do banco de dados SQLite"
+            >
+              <HardDriveDownload size={15} />
+              <span>Backup DB</span>
+            </a>
+          )}
+
+          {/* Botão de Configuração de Operação & Marcos de Alta Temporada */}
+          {!tvMode && (
+            <button
+              onClick={() => setIsConfigOpen(true)}
+              className="btn-secondary"
+              style={{
+                display: 'flex',
+                alignItems: 'center',
+                gap: '0.45rem',
+                fontSize: '0.82rem',
+                padding: '0.45rem 0.85rem',
+                borderColor: 'var(--cbm-yellow)',
+                color: 'var(--cbm-yellow)',
+                background: 'rgba(255, 183, 3, 0.08)'
+              }}
+              title="Definir início e fim da Alta Temporada e gerenciar operações"
+            >
+              <Settings size={15} />
+              <span>Configurar Operação</span>
+            </button>
+          )}
         </div>
       </header>
 
@@ -279,6 +403,40 @@ export default function App() {
         onClose={() => setIsConfigOpen(false)}
         onSaved={handleOperacaoSaved}
       />
+
+      {/* Barra Flutuante do Modo Sala de Situação (TV) */}
+      {tvMode && (
+        <div className="tv-control-bar">
+          <span style={{ color: '#38bdf8', fontWeight: 700, display: 'inline-flex', alignItems: 'center', gap: '5px' }}>
+            <Tv size={14} /> Sala de Situação
+          </span>
+          <button
+            type="button"
+            className="btn-secondary"
+            style={{ padding: '0.25rem 0.55rem', fontSize: '0.74rem' }}
+            onClick={() => setTvPaused(p => !p)}
+          >
+            {tvPaused ? <Play size={13} /> : <Pause size={13} />}
+            {tvPaused ? 'Retomar' : 'Pausar'}
+          </button>
+          <button
+            type="button"
+            className="btn-secondary"
+            style={{ padding: '0.25rem 0.55rem', fontSize: '0.74rem' }}
+            onClick={() => setActiveTab(prev => tvSlides[(tvSlides.indexOf(prev) + 1) % tvSlides.length])}
+          >
+            <SkipForward size={13} /> Próxima
+          </button>
+          <button
+            type="button"
+            className="btn-secondary"
+            style={{ padding: '0.25rem 0.55rem', fontSize: '0.74rem', borderColor: '#ef233c', color: '#fca5a5' }}
+            onClick={handleToggleTvMode}
+          >
+            <X size={13} /> Sair
+          </button>
+        </div>
+      )}
 
       {/* Rodapé Institucional */}
       <footer style={{ padding: '1.5rem', textAlign: 'center', fontSize: '0.8rem', color: 'var(--text-dim)', borderTop: '1px solid var(--border-color)', marginTop: 'auto' }}>

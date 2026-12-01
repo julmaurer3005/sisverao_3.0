@@ -1,0 +1,18 @@
+{
+  "name": "SISVERÃO — CBMRS Operação Verão",
+  "short_name": "SISVERÃO",
+  "description": "Gestão, Monitoramento e Inteligência de Salvamentos — Corpo de Bombeiros Militar do RS",
+  "start_url": "/",
+  "display": "standalone",
+  "background_color": "#060b18",
+  "theme_color": "#0e1726",
+  "orientation": "any",
+  "icons": [
+    {
+      "src": "/icon-cbmrs.svg",
+      "sizes": "any",
+      "type": "image/svg+xml",
+      "purpose": "any maskable"
+    }
+  ]
+}

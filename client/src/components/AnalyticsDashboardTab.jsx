@@ -26,8 +26,10 @@ import {
   Users,
   ShieldAlert,
   Anchor,
-  RotateCcw
+  RotateCcw,
+  AlertTriangle
 } from 'lucide-react';
+import MapaCalorRS from './MapaCalorRS';
 
 const BBM_LIST = [
   '1º BBM', '2º BBM', '3º BBM', '4º BBM', '5º BBM', '6º BBM',
@@ -71,7 +73,19 @@ export default function AnalyticsDashboardTab({ operacaoAtiva, refreshTrigger })
   const [compMetrica, setCompMetrica] = useState('salv'); // 'salv' | 'prev' | 'av'
 
   const [data, setData] = useState(null);
+  const [alertasRisco, setAlertasRisco] = useState([]);
   const [loading, setLoading] = useState(true);
+
+  useEffect(() => {
+    fetch('/api/alertas-risco')
+      .then(r => r.json())
+      .then(res => {
+        if (res && res.success && Array.isArray(res.alertas)) {
+          setAlertasRisco(res.alertas);
+        }
+      })
+      .catch(() => {});
+  }, [refreshTrigger]);
 
   useEffect(() => {
     fetch('/api/operacoes')
@@ -272,6 +286,33 @@ export default function AnalyticsDashboardTab({ operacaoAtiva, refreshTrigger })
           </div>
         </div>
       </div>
+
+      {/* Alertas Preditivos de Risco Climático */}
+      {alertasRisco.length > 0 && (
+        <div className="form-card" style={{ padding: '0.9rem 1.15rem', borderColor: 'rgba(239, 68, 68, 0.35)', background: 'rgba(15, 23, 42, 0.9)' }}>
+          <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontWeight: 700, fontSize: '0.86rem', color: '#fbbf24', marginBottom: '0.6rem' }}>
+            <AlertTriangle size={16} color="#fbbf24" />
+            Radar Preditivo de Risco Climático (Tempo Real × Histórico CBMRS)
+          </div>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(220px, 1fr))', gap: '0.6rem' }}>
+            {alertasRisco.map((a, idx) => {
+              const borderCol = a.nivel === 'alto' ? '#ef4444' : a.nivel === 'medio' ? '#fbbf24' : '#2ec4b6';
+              const bgCol = a.nivel === 'alto' ? 'rgba(239, 68, 68, 0.12)' : a.nivel === 'medio' ? 'rgba(255, 183, 3, 0.1)' : 'rgba(46, 196, 182, 0.08)';
+              return (
+                <div key={idx} style={{ padding: '0.6rem 0.75rem', borderRadius: '6px', background: bgCol, borderLeft: `3px solid ${borderCol}`, fontSize: '0.77rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
+                    <strong style={{ color: 'white' }}>{a.local}</strong>
+                    <span style={{ fontSize: '0.68rem', fontWeight: 700, textTransform: 'uppercase', color: borderCol }}>
+                      Risco {a.nivel}
+                    </span>
+                  </div>
+                  <div style={{ color: '#cbd5e1', lineHeight: 1.35 }}>{a.mensagem}</div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+      )}
 
       {/* Aviso quando a operação selecionada ainda está zerada (ex: 10ª Op. antes do início) */}
       {isSemRegistros && (
@@ -684,6 +725,11 @@ export default function AnalyticsDashboardTab({ operacaoAtiva, refreshTrigger })
           </div>
         </div>
       </div>
+      {/* SEÇÃO 7: MAPA DE CALOR DA COSTA GAÚCHA & ÁGUAS INTERNAS (297 GUARITAS ATIVAS) */}
+      <MapaCalorRS
+        guaritas={data?.mapa_guaritas || []}
+        resumoGuaritas={data?.resumo_guaritas || {}}
+      />
     </div>
   );
 }

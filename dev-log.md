@@ -4,6 +4,23 @@
 > **Stack**: Node.js + Express (Backend) · SQLite local (migração direta para PostgreSQL) · React + Vite (Frontend)
 > **Última atualização**: 2026-12-01
 
+## ✅ FEATURE — Entregas 2 e 3: PWA/Mobile, Modo Sala de Situação (TV), Coordenadas das 297 Guaritas Ativas, Mapa de Calor (Leaflet), Alertas Climáticos e Backup SQLite — 2026-12-01
+> **Contexto:** Conclusão das Entregas 2 e 3 do plano do Dashboard Analítico após envio do CSV oficial de guaritas com coordenadas geográficas.
+- **Ingestão Geoespacial (`scripts/importar_guaritas_coords.js` + `data/guaritas_coordenadas.csv` + `schema.js`):**
+  - Adicionadas colunas `latitude` e `longitude` na tabela `guaritas` com migração automática.
+  - Processadas **332 guaritas**: **297 ativas com GPS** (`220` Litoral Norte, `32` Litoral Sul, `45` Águas Internas) e **35 inativas** (sem coordenadas, conforme regra operacional).
+  - Centroides GPS calculados automaticamente em **57 balneários**.
+- **Mapa de Calor Interativo (`client/src/components/MapaCalorRS.jsx` + `leaflet`):**
+  - Integrado na aba `Dashboard Analítico (BI)` com 297 pontos GPS, escala de cor/raio proporcional ao volume de salvamentos (185 guaritas com ocorrências na 9ª Op.), popup detalhado (guarita, balneário, BBM, salvamentos, equipamentos e GPS), botões de zoom rápido (`Todo RS`, `Litoral Norte`, `Litoral Sul`, `Águas Internas`) e alternância entre mapa escuro (CartoDB DarkMatter) e claro (OpenStreetMap).
+- **Alertas Preditivos & Backup 1-Clique (`server/src/routes/api.js`):**
+  - `GET /api/alertas-risco`: cruza clima em tempo real (OpenWeatherMap em Torres, Capão da Canoa, Tramandaí e Cassino) com o histórico de salvamentos por direção de vento, com fallback inteligente offline.
+  - `GET /api/backup/sqlite`: download em 1 clique do `sisverao_backup_YYYY-MM-DD.sqlite` diretamente pelo header.
+- **PWA / Otimização Mobile & Modo Sala de Situação (`manifest.json`, `sw.js`, `icon-cbmrs.svg`, `index.css`, `App.jsx`):**
+  - Aplicativo instalável como PWA no celular/desktop (botão `Instalar App`), navegação com scroll horizontal suave no mobile e KPIs/tabelas responsivos para consulta rápida na praia.
+  - Modo **Sala de Situação (TV / Tela Cheia)** com rotação automática a cada 25s entre Dashboard Analítico, Resumo Diário e Preliminar (14h), com controles flutuantes de Pausar, Próxima Tela e Sair.
+
+---
+
 ## ✅ FEATURE — Nova Aba Dashboard Analítico (BI & Analytics com Recharts) — Entrega 1 — 2026-12-01
 > **Contexto:** Implementação da Entrega 1 do Dashboard Analítico em nova aba dedicada (`Dashboard Analítico (BI)`), alimentada pelo histórico completo das últimas temporadas (7ª, 8ª, 9ª e 10ª Op.).
 - **Dependência:** `recharts` instalado em `client/package.json`.
