@@ -30,9 +30,10 @@ Regras: anuncie após atualizar ("📝 Dev log atualizado — [resumo]"); faça 
 _Última atualização: 2026-12-01 por Antigravity_
 
 ## Em Andamento
-- Próximo passo (próxima etapa): Dossiê / Relatório Executivo em PDF com 1 clique para despacho com a Chefia e Comando-Geral.
+- Próximo passo: Configurar `DATABASE_URL` do Supabase no `.env` e na Vercel, e executar `node scripts/migrar_sqlite_para_supabase.js` para subir a base histórica completa; Dossiê em PDF ficará para etapa futura.
 
 ## Concluído
+- [Antigravity] 2026-12-01 — Preparação completa para **Supabase (PostgreSQL) + Vercel Serverless**: instalação do `pg`, adaptador híbrido `SQLite / PostgreSQL` em `connection.js` + `schema.js`, conversão `async/await` de todos os serviços e rotas (`/api/*`), entrypoint `api/index.js` + `vercel.json`, `.env.example` e script de migração completa `scripts/migrar_sqlite_para_supabase.js`.
 - [Antigravity] 2026-12-01 — Entregas 2 e 3 concluídas: ingestão das 332 guaritas (297 ativas com GPS + 35 inativas) e centroides de 57 balneários, Mapa de Calor interativo (Leaflet) da Costa Gaúcha & Águas Internas no Dashboard Analítico, Radar Preditivo de Risco Climático (`/api/alertas-risco`), Backup SQLite 1-clique (`/api/backup/sqlite`), PWA instalável + otimização mobile-first e Modo Sala de Situação (Tela Cheia / TV com rotação automática).
 - [Antigravity] 2026-12-01 — Entrega 1 do Dashboard Analítico (BI): instalação do `recharts`, criação de `analyticsService.js` + `GET /api/analytics` e nova aba `Dashboard Analítico (BI)` com filtros globais, KPIs com delta %, comparativo multi-operações (7ª a 10ª), curva diária Salvamentos vs Prevenções, donut de equipamentos (Motoaquática, Helicóptero e Quadriciclo), rankings Top 10 Praias/Guaritas, distribuição horária (pico 15h–18h), ventos e perfil demográfico.
 - [Antigravity] 2026-11-30 — Inclusão de `HELICÓPTERO` e `QUADRICICLO` (além de Motoaquática) em `equipamentos_empregados`, com migração de schema (`usou_helicoptero`, `usou_quadriciclo`), detecção automática no parser e193, filtros e barra de contagem em tempo real no Explorador Geral, revisão no Lançamento Rápido e estatísticas no Painel de Inteligência Climática.

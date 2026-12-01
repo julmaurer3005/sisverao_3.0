@@ -1,4 +1,4 @@
-const { db } = require('../db/connection');
+const { queryAll, queryGet } = require('../db/connection');
 const { getPhaseDateBounds } = require('./phaseHelper');
 
 /**
@@ -7,9 +7,9 @@ const { getPhaseDateBounds } = require('./phaseHelper');
  * 2. Águas Internas Acumulado da Operação (13 BBMs) [Dourado]
  * 3. Águas Internas Atendimentos do Dia (13 BBMs) [Verde]
  */
-function getResumoDiarioCompleto(operacaoId, dataRef, temporada) {
-  const op = (operacaoId ? db.prepare('SELECT * FROM operacoes WHERE id = ? LIMIT 1').get(operacaoId) : null) ||
-             db.prepare('SELECT * FROM operacoes WHERE ativa = 1 LIMIT 1').get();
+async function getResumoDiarioCompleto(operacaoId, dataRef, temporada) {
+  const op = (operacaoId ? await queryGet('SELECT * FROM operacoes WHERE id = ? LIMIT 1', operacaoId) : null) ||
+             await queryGet('SELECT * FROM operacoes WHERE ativa = 1 LIMIT 1');
 
   const dataAtual = dataRef || new Date().toISOString().split('T')[0];
 
@@ -24,12 +24,12 @@ function getResumoDiarioCompleto(operacaoId, dataRef, temporada) {
   ];
 
   // 2. Busca todos os balneários
-  const balnearios = db.prepare('SELECT * FROM balnearios ORDER BY ordem_exibicao ASC').all();
+  const balnearios = await queryAll('SELECT * FROM balnearios ORDER BY ordem_exibicao ASC');
   const balnMap = new Map();
   balnearios.forEach(b => balnMap.set(b.id, b));
 
   // 3. Indicadores do Dia (salvamentos + prevenções + água-viva + pessoas encontradas + óbitos)
-  const indDiaRows = db.prepare(`
+  const indDiaRows = await queryAll(`
     SELECT 
       i.balneario_id,
       b.nome as balneario_nome,
@@ -44,27 +44,30 @@ function getResumoDiarioCompleto(operacaoId, dataRef, temporada) {
     FROM indicadores_diarios i
     JOIN balnearios b ON b.id = i.balneario_id
     WHERE i.operacao_id = ? AND i.data_referencia = ?
-  `).all(op.id, dataAtual);
+  `, op.id, dataAtual);
 
   const mapIndDia = new Map();
   indDiaRows.forEach(r => mapIndDia.set(r.balneario_id, r));
 
   // Salvamentos do Dia agrupados por balneario
-  const salvDiaRows = db.prepare(`
+  const salvDiaRows = await queryAll(`
     SELECT balneario_id, COUNT(*) as qtd
     FROM salvamentos
     WHERE operacao_id = ? AND data_ocorrencia = ?
     GROUP BY balneario_id
-  `).all(op.id, dataAtual);
+  `, op.id, dataAtual);
 
   const mapSalvDia = new Map();
-  salvDiaRows.forEach(r => mapSalvDia.set(r.balneario_id, r.qtd));
+  salvDiaRows.forEach(r => mapSalvDia.set(r.balneario_id, Number(r.qtd) || 0));
 
   // 4. Indicadores Acumulados até a Data de Referência (respeitando o recorte da fase)
   const phaseBounds = getPhaseDateBounds(op, temporada);
   let dateStartClause = '';
   const paramsIndAcum = [op.id];
   const paramsSalvAcum = [op.id];
+
+  let indAcumRows;
+  let salvAcumRows;
 
   if (phaseBounds) {
     const effectiveEnd = dataAtual < phaseBounds.end ? dataAtual : phaseBounds.end;
@@ -74,13 +77,9 @@ function getResumoDiarioCompleto(operacaoId, dataRef, temporada) {
     const salvDateClause = ' AND data_ocorrencia >= ? AND data_ocorrencia <= ? ';
     paramsSalvAcum.push(phaseBounds.start, effectiveEnd);
 
-    var indAcumRows = db.prepare(`
+    indAcumRows = await queryAll(`
       SELECT 
         i.balneario_id,
-        b.nome as balneario_nome,
-        b.cidade as municipio,
-        b.bbm,
-        b.litoral,
         SUM(i.prevencoes) as total_prev,
         SUM(i.agua_viva) as total_av,
         SUM(i.pessoas_encontradas) as total_pe,
@@ -90,22 +89,18 @@ function getResumoDiarioCompleto(operacaoId, dataRef, temporada) {
       JOIN balnearios b ON b.id = i.balneario_id
       WHERE i.operacao_id = ? ${dateStartClause}
       GROUP BY i.balneario_id
-    `).all(...paramsIndAcum);
+    `, ...paramsIndAcum);
 
-    var salvAcumRows = db.prepare(`
+    salvAcumRows = await queryAll(`
       SELECT balneario_id, COUNT(*) as qtd
       FROM salvamentos
       WHERE operacao_id = ? ${salvDateClause}
       GROUP BY balneario_id
-    `).all(...paramsSalvAcum);
+    `, ...paramsSalvAcum);
   } else {
-    var indAcumRows = db.prepare(`
+    indAcumRows = await queryAll(`
       SELECT 
         i.balneario_id,
-        b.nome as balneario_nome,
-        b.cidade as municipio,
-        b.bbm,
-        b.litoral,
         SUM(i.prevencoes) as total_prev,
         SUM(i.agua_viva) as total_av,
         SUM(i.pessoas_encontradas) as total_pe,
@@ -115,21 +110,28 @@ function getResumoDiarioCompleto(operacaoId, dataRef, temporada) {
       JOIN balnearios b ON b.id = i.balneario_id
       WHERE i.operacao_id = ? AND i.data_referencia <= ?
       GROUP BY i.balneario_id
-    `).all(op.id, dataAtual);
+    `, op.id, dataAtual);
 
-    var salvAcumRows = db.prepare(`
+    salvAcumRows = await queryAll(`
       SELECT balneario_id, COUNT(*) as qtd
       FROM salvamentos
       WHERE operacao_id = ? AND data_ocorrencia <= ?
       GROUP BY balneario_id
-    `).all(op.id, dataAtual);
+    `, op.id, dataAtual);
   }
 
   const mapIndAcum = new Map();
-  indAcumRows.forEach(r => mapIndAcum.set(r.balneario_id, r));
+  indAcumRows.forEach(r => mapIndAcum.set(r.balneario_id, {
+    ...r,
+    total_prev: Number(r.total_prev) || 0,
+    total_av: Number(r.total_av) || 0,
+    total_pe: Number(r.total_pe) || 0,
+    total_ob_mar: Number(r.total_ob_mar) || 0,
+    total_ob_ai: Number(r.total_ob_ai) || 0
+  }));
 
   const mapSalvAcum = new Map();
-  salvAcumRows.forEach(r => mapSalvAcum.set(r.balneario_id, r.qtd));
+  salvAcumRows.forEach(r => mapSalvAcum.set(r.balneario_id, Number(r.qtd) || 0));
 
   // --- MONTAGEM DO CARD 1: CONSOLIDADO GERAL (Litoral Norte + Sul + AI) ---
   const CANONICAL_PRAIAS = {
@@ -351,11 +353,11 @@ function getResumoDiarioCompleto(operacaoId, dataRef, temporada) {
     // Busca os acumulados históricos para o N-ésimo dia da Alta Temporada
     // (Se passar do 90º dia registrado na tabela histórica, usa o teto do 90º dia)
     const diaBuscaHist = diaAltaTemporada > 90 ? 90 : diaAltaTemporada;
-    const histDiarioRows = db.prepare(`
+    const histDiarioRows = await queryAll(`
       SELECT dia_operacao, numero_operacao, litoral, salvamentos, obitos, prevencoes, pessoas_encontradas, agua_viva
       FROM historico_operacoes_diario
       WHERE dia_operacao = ?
-    `).all(diaBuscaHist);
+    `, diaBuscaHist);
 
     const mapHistDiario = new Map();
     histDiarioRows.forEach(r => {
@@ -365,14 +367,14 @@ function getResumoDiarioCompleto(operacaoId, dataRef, temporada) {
     const getHistVal = (numOp, lit, metric, fallbackVal = 0) => {
       const key = `${numOp}_${lit}`;
       if (mapHistDiario.has(key)) {
-        return mapHistDiario.get(key)[metric] || 0;
+        return Number(mapHistDiario.get(key)[metric]) || 0;
       }
       return fallbackVal;
     };
 
     // Calcula o acumulado estrito da Alta Temporada da operação atual (de inicioAlta até dataAtual)
     // para não misturar ocorrências da Pré-Operação na 4ª coluna do comparativo
-    const indAltaAtualRows = db.prepare(`
+    const indAltaAtualRows = await queryAll(`
       SELECT
         b.litoral,
         SUM(i.prevencoes) as prev,
@@ -383,15 +385,15 @@ function getResumoDiarioCompleto(operacaoId, dataRef, temporada) {
       JOIN balnearios b ON b.id = i.balneario_id
       WHERE i.operacao_id = ? AND i.data_referencia >= ? AND i.data_referencia <= ?
       GROUP BY b.litoral
-    `).all(op.id, inicioAlta, dataAtual);
+    `, op.id, inicioAlta, dataAtual);
 
-    const salvAltaAtualRows = db.prepare(`
+    const salvAltaAtualRows = await queryAll(`
       SELECT b.litoral, COUNT(*) as qtd
       FROM salvamentos s
       JOIN balnearios b ON b.id = s.balneario_id
       WHERE s.operacao_id = ? AND s.data_ocorrencia >= ? AND s.data_ocorrencia <= ?
       GROUP BY b.litoral
-    `).all(op.id, inicioAlta, dataAtual);
+    `, op.id, inicioAlta, dataAtual);
 
     const altaAtual = {
       Norte: { salv: 0, ob: 0, prev: 0, pe: 0, av: 0 },
@@ -400,15 +402,15 @@ function getResumoDiarioCompleto(operacaoId, dataRef, temporada) {
     };
     indAltaAtualRows.forEach(r => {
       if (altaAtual[r.litoral]) {
-        altaAtual[r.litoral].prev = r.prev || 0;
-        altaAtual[r.litoral].av = r.av || 0;
-        altaAtual[r.litoral].pe = r.pe || 0;
-        altaAtual[r.litoral].ob = r.ob || 0;
+        altaAtual[r.litoral].prev = Number(r.prev) || 0;
+        altaAtual[r.litoral].av = Number(r.av) || 0;
+        altaAtual[r.litoral].pe = Number(r.pe) || 0;
+        altaAtual[r.litoral].ob = Number(r.ob) || 0;
       }
     });
     salvAltaAtualRows.forEach(r => {
       if (altaAtual[r.litoral]) {
-        altaAtual[r.litoral].salv = r.qtd || 0;
+        altaAtual[r.litoral].salv = Number(r.qtd) || 0;
       }
     });
 
@@ -463,14 +465,14 @@ function getResumoDiarioCompleto(operacaoId, dataRef, temporada) {
   // Inicializa com zeros; os valores são preenchidos conforme sincronizações realizadas
   const mesesMap = { '11': 0, '12': 0, '01': 0, '02': 0, '03': 0, '04': 0 };
   try {
-    const obitosCacheRows = db.prepare(`
+    const obitosCacheRows = await queryAll(`
       SELECT mes, ano, obitos_doce, obitos_salgada, obitos_total
       FROM obitos_mes_cache
       WHERE operacao_id = ?
-    `).all(op.id);
+    `, op.id);
     obitosCacheRows.forEach(r => {
       if (mesesMap[r.mes] !== undefined) {
-        mesesMap[r.mes] = r.obitos_total || 0;
+        mesesMap[r.mes] = Number(r.obitos_total) || 0;
       }
     });
   } catch (e) {

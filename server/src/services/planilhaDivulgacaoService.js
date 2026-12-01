@@ -1,4 +1,4 @@
-const { db } = require('../db/connection');
+const { queryGet, execRun } = require('../db/connection');
 
 const SHEET_CSV_URL = 'https://docs.google.com/spreadsheets/d/1FPeSDlMxwN8A4pKmy0y3-L6P15ixW4C8LfvYUmH_cYc/export?format=csv&gid=0';
 
@@ -82,7 +82,7 @@ async function fetchPlanilhaDivulgacao() {
 
     // Salva no banco de dados para cache offline
     try {
-      db.prepare(`
+      await execRun(`
         INSERT INTO dados_divulgacao_planilha (
           id, resgate, agua_viva, pes_encontra, prevencao, morte_mar, morte_doce,
           area_cober_doce, descoberta_doce, coberta_salga, descoberta_salg,
@@ -106,7 +106,7 @@ async function fetchPlanilhaDivulgacao() {
           total = excluded.total,
           data_planilha = excluded.data_planilha,
           updated_at = excluded.updated_at
-      `).run(
+      `,
         dados.resgate,
         String(dados.agua_viva),
         dados.pessoas_encontradas,
@@ -126,7 +126,7 @@ async function fetchPlanilhaDivulgacao() {
         dados.updated_at
       );
     } catch (e) {
-      console.warn('Erro ao salvar cache da planilha no SQLite:', e.message);
+      console.warn('Erro ao salvar cache da planilha:', e.message);
     }
 
     // Upsert de óbitos por mês na tabela obitos_mes_cache
@@ -134,15 +134,15 @@ async function fetchPlanilhaDivulgacao() {
     try {
       const dataStr = dados.data_planilha; // formato "DD/MM/YYYY"
       if (dataStr && dataStr.match(/^\d{2}\/\d{2}\/\d{4}$/)) {
-        const [dd, mm, yyyy] = dataStr.split('/');
+        const [, mm, yyyy] = dataStr.split('/');
         const mesStr = mm;    // ex: '11', '12', '01'
         const anoNum = parseInt(yyyy, 10);
         const obitosTotalMes = (dados.obitos_doce_total || 0) + (dados.obitos_salgada_total || 0);
 
         // Busca operação ativa para vincular ao cache
-        const opAtiva = db.prepare('SELECT id FROM operacoes WHERE ativa = 1 LIMIT 1').get();
+        const opAtiva = await queryGet('SELECT id FROM operacoes WHERE ativa = 1 LIMIT 1');
         if (opAtiva) {
-          db.prepare(`
+          await execRun(`
             INSERT INTO obitos_mes_cache (operacao_id, mes, ano, obitos_doce, obitos_salgada, obitos_total, data_snapshot, updated_at)
             VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(operacao_id, mes, ano) DO UPDATE SET
@@ -151,7 +151,7 @@ async function fetchPlanilhaDivulgacao() {
               obitos_total = excluded.obitos_total,
               data_snapshot = excluded.data_snapshot,
               updated_at = excluded.updated_at
-          `).run(
+          `,
             opAtiva.id,
             mesStr,
             anoNum,
@@ -172,9 +172,9 @@ async function fetchPlanilhaDivulgacao() {
   } catch (err) {
     console.warn('Aviso: Falha ao buscar planilha online, verificando cache local...', err.message);
 
-    // Fallback: busca do cache SQLite
+    // Fallback: busca do cache no banco
     try {
-      const row = db.prepare('SELECT * FROM dados_divulgacao_planilha WHERE id = 1').get();
+      const row = await queryGet('SELECT * FROM dados_divulgacao_planilha WHERE id = 1');
       if (row) {
         return {
           success: true,

@@ -1,4 +1,4 @@
-const { db } = require('../db/connection');
+const { queryAll, queryGet } = require('../db/connection');
 const { getPhaseDateBounds } = require('./phaseHelper');
 
 function getHolidayTag(isoDate) {
@@ -26,7 +26,7 @@ function calcDeltaPct(atual, anterior) {
   return Number((((atual - anterior) / anterior) * 100).toFixed(1));
 }
 
-function getAnalyticsDashboard(filters = {}) {
+async function getAnalyticsDashboard(filters = {}) {
   const {
     operacao,
     temporada = 'Total',
@@ -40,13 +40,13 @@ function getAnalyticsDashboard(filters = {}) {
 
   let op = null;
   if (operacao && !isTodasOps) {
-    op = db.prepare('SELECT * FROM operacoes WHERE numero_operacao = ? OR id = ? LIMIT 1').get(operacao, operacao);
+    op = await queryGet('SELECT * FROM operacoes WHERE numero_operacao = ? OR id = ? LIMIT 1', Number(operacao) || -1, Number(operacao) || -1);
   }
   if (!op && !isTodasOps) {
-    op = db.prepare('SELECT * FROM operacoes WHERE ativa = 1 LIMIT 1').get();
+    op = await queryGet('SELECT * FROM operacoes WHERE ativa = 1 LIMIT 1');
   }
   if (!op && !isTodasOps) {
-    op = db.prepare('SELECT * FROM operacoes ORDER BY numero_operacao DESC LIMIT 1').get();
+    op = await queryGet('SELECT * FROM operacoes ORDER BY numero_operacao DESC LIMIT 1');
   }
 
   // Monta filtros SQL para salvamentos (alias s, balneario b)
@@ -114,20 +114,20 @@ function getAnalyticsDashboard(filters = {}) {
   const indWhere = indConds.length ? `WHERE ${indConds.join(' AND ')}` : '';
 
   // 1. KPIs Principais
-  const kpiSalv = db.prepare(`
+  const kpiSalv = (await queryGet(`
     SELECT
       COUNT(*) as total_salvamentos,
       SUM(CASE WHEN s.usou_motoaquatica = 1 THEN 1 ELSE 0 END) as motoaquatica,
       SUM(CASE WHEN s.usou_helicoptero = 1 THEN 1 ELSE 0 END) as helicoptero,
       SUM(CASE WHEN s.usou_quadriciclo = 1 THEN 1 ELSE 0 END) as quadriciclo,
       SUM(CASE WHEN s.tipo_salvamento LIKE '%MORTE%' THEN 1 ELSE 0 END) as obitos_salv,
-      ROUND(AVG(CASE WHEN s.vitima_idade IS NOT NULL AND s.vitima_idade > 0 THEN s.vitima_idade END), 1) as media_idade
+      AVG(CASE WHEN s.vitima_idade IS NOT NULL AND s.vitima_idade > 0 THEN s.vitima_idade END) as media_idade
     FROM salvamentos s
     JOIN balnearios b ON b.id = s.balneario_id
     ${salvWhere}
-  `).get(...salvParams) || {};
+  `, ...salvParams)) || {};
 
-  const kpiInd = db.prepare(`
+  const kpiInd = (await queryGet(`
     SELECT
       COALESCE(SUM(i.prevencoes), 0) as prevencoes,
       COALESCE(SUM(i.agua_viva), 0) as agua_viva,
@@ -137,26 +137,27 @@ function getAnalyticsDashboard(filters = {}) {
     FROM indicadores_diarios i
     JOIN balnearios b ON b.id = i.balneario_id
     ${indWhere}
-  `).get(...indParams) || {};
+  `, ...indParams)) || {};
 
-  const gvStats = db.prepare(`
+  const gvStats = (await queryGet(`
     SELECT COUNT(sgv.id) as total_atuacoes
     FROM salvamento_guarda_vidas sgv
     JOIN salvamentos s ON s.id = sgv.salvamento_id
     JOIN balnearios b ON b.id = s.balneario_id
     ${salvWhere}
-  `).get(...salvParams) || {};
+  `, ...salvParams)) || {};
 
-  const totalSalv = kpiSalv.total_salvamentos || 0;
-  const totalMoto = kpiSalv.motoaquatica || 0;
-  const totalHeli = kpiSalv.helicoptero || 0;
-  const totalQuad = kpiSalv.quadriciclo || 0;
-  const totalAtuacoesGv = gvStats.total_atuacoes || 0;
+  const totalSalv = Number(kpiSalv.total_salvamentos) || 0;
+  const totalMoto = Number(kpiSalv.motoaquatica) || 0;
+  const totalHeli = Number(kpiSalv.helicoptero) || 0;
+  const totalQuad = Number(kpiSalv.quadriciclo) || 0;
+  const totalAtuacoesGv = Number(gvStats.total_atuacoes) || 0;
+  const mediaIdadeVal = kpiSalv.media_idade ? Number(Number(kpiSalv.media_idade).toFixed(1)) : 0;
 
   // Variação % comparada à operação imediatamente anterior (mesmos filtros de litoral/bbm)
   let comparativoAnterior = null;
   if (!isTodasOps && op && op.numero_operacao > 7) {
-    const prevOp = db.prepare('SELECT id, numero_operacao FROM operacoes WHERE numero_operacao = ? LIMIT 1').get(op.numero_operacao - 1);
+    const prevOp = await queryGet('SELECT id, numero_operacao FROM operacoes WHERE numero_operacao = ? LIMIT 1', op.numero_operacao - 1);
     if (prevOp) {
       const prevSalvConds = ['s.operacao_id = ?'];
       const prevSalvParams = [prevOp.id];
@@ -174,24 +175,24 @@ function getAnalyticsDashboard(filters = {}) {
         prevIndConds.push('b.bbm = ?');
         prevIndParams.push(bbm);
       }
-      const pSalv = db.prepare(`
+      const pSalv = (await queryGet(`
         SELECT COUNT(*) as total, SUM(CASE WHEN s.usou_motoaquatica = 1 THEN 1 ELSE 0 END) as moto
         FROM salvamentos s JOIN balnearios b ON b.id = s.balneario_id
         WHERE ${prevSalvConds.join(' AND ')}
-      `).get(...prevSalvParams) || {};
-      const pInd = db.prepare(`
+      `, ...prevSalvParams)) || {};
+      const pInd = (await queryGet(`
         SELECT COALESCE(SUM(i.prevencoes), 0) as prevencoes, COALESCE(SUM(i.agua_viva), 0) as agua_viva, COALESCE(SUM(i.pessoas_encontradas), 0) as pessoas
         FROM indicadores_diarios i JOIN balnearios b ON b.id = i.balneario_id
         WHERE ${prevIndConds.join(' AND ')}
-      `).get(...prevIndParams) || {};
+      `, ...prevIndParams)) || {};
 
       comparativoAnterior = {
         numero_operacao: prevOp.numero_operacao,
-        salvamentos_anterior: pSalv.total || 0,
-        delta_salvamentos_pct: calcDeltaPct(totalSalv, pSalv.total || 0),
-        delta_prevencoes_pct: calcDeltaPct(kpiInd.prevencoes || 0, pInd.prevencoes || 0),
-        delta_agua_viva_pct: calcDeltaPct(kpiInd.agua_viva || 0, pInd.agua_viva || 0),
-        delta_pessoas_pct: calcDeltaPct(kpiInd.pessoas_encontradas || 0, pInd.pessoas || 0)
+        salvamentos_anterior: Number(pSalv.total) || 0,
+        delta_salvamentos_pct: calcDeltaPct(totalSalv, Number(pSalv.total) || 0),
+        delta_prevencoes_pct: calcDeltaPct(Number(kpiInd.prevencoes) || 0, Number(pInd.prevencoes) || 0),
+        delta_agua_viva_pct: calcDeltaPct(Number(kpiInd.agua_viva) || 0, Number(pInd.agua_viva) || 0),
+        delta_pessoas_pct: calcDeltaPct(Number(kpiInd.pessoas_encontradas) || 0, Number(pInd.pessoas) || 0)
       };
     }
   }
@@ -203,7 +204,7 @@ function getAnalyticsDashboard(filters = {}) {
     histConds.push('litoral = ?');
     histParams.push(litoral);
   }
-  const histRows = db.prepare(`
+  const histRows = await queryAll(`
     SELECT
       dia_operacao,
       numero_operacao,
@@ -216,10 +217,10 @@ function getAnalyticsDashboard(filters = {}) {
     WHERE ${histConds.join(' AND ')}
     GROUP BY dia_operacao, numero_operacao
     ORDER BY dia_operacao ASC
-  `).all(...histParams);
+  `, ...histParams);
 
   // Calcula curva acumulada da 10ª Operação (se houver registros na Alta Temporada)
-  const op10 = db.prepare('SELECT * FROM operacoes WHERE numero_operacao = 10 LIMIT 1').get();
+  const op10 = await queryGet('SELECT * FROM operacoes WHERE numero_operacao = 10 LIMIT 1');
   const op10DailyMap = new Map();
   let op10MaxDia = 0;
   if (op10 && op10.data_inicio_alta) {
@@ -228,19 +229,19 @@ function getAnalyticsDashboard(filters = {}) {
     const litFilterSalv = litoral && litoral !== 'Todos' ? ' AND b.litoral = ?' : '';
     const litParams10 = litoral && litoral !== 'Todos' ? [op10.id, startAlta, endAlta, litoral] : [op10.id, startAlta, endAlta];
 
-    const s10Rows = db.prepare(`
+    const s10Rows = await queryAll(`
       SELECT s.data_ocorrencia as dt, COUNT(*) as qtd
       FROM salvamentos s JOIN balnearios b ON b.id = s.balneario_id
       WHERE s.operacao_id = ? AND s.data_ocorrencia >= ? AND s.data_ocorrencia <= ? ${litFilterSalv}
       GROUP BY s.data_ocorrencia
-    `).all(...litParams10);
+    `, ...litParams10);
 
-    const i10Rows = db.prepare(`
+    const i10Rows = await queryAll(`
       SELECT i.data_referencia as dt, SUM(i.prevencoes) as prev, SUM(i.agua_viva) as av, SUM(i.pessoas_encontradas) as pe
       FROM indicadores_diarios i JOIN balnearios b ON b.id = i.balneario_id
       WHERE i.operacao_id = ? AND i.data_referencia >= ? AND i.data_referencia <= ? ${litFilterSalv}
       GROUP BY i.data_referencia
-    `).all(...litParams10);
+    `, ...litParams10);
 
     const dInicioAlta = new Date(startAlta + 'T00:00:00');
     const addDay = (dt, patch) => {
@@ -250,10 +251,10 @@ function getAnalyticsDashboard(filters = {}) {
         if (dia > op10MaxDia) op10MaxDia = dia;
         const cur = op10DailyMap.get(dia) || { salv: 0, prev: 0, av: 0, pe: 0 };
         op10DailyMap.set(dia, {
-          salv: cur.salv + (patch.salv || 0),
-          prev: cur.prev + (patch.prev || 0),
-          av: cur.av + (patch.av || 0),
-          pe: cur.pe + (patch.pe || 0)
+          salv: cur.salv + (Number(patch.salv) || 0),
+          prev: cur.prev + (Number(patch.prev) || 0),
+          av: cur.av + (Number(patch.av) || 0),
+          pe: cur.pe + (Number(patch.pe) || 0)
         });
       }
     };
@@ -267,9 +268,9 @@ function getAnalyticsDashboard(filters = {}) {
       compMap.set(r.dia_operacao, { dia: r.dia_operacao });
     }
     const entry = compMap.get(r.dia_operacao);
-    entry[`op${r.numero_operacao}_salv`] = r.salvamentos || 0;
-    entry[`op${r.numero_operacao}_prev`] = r.prevencoes || 0;
-    entry[`op${r.numero_operacao}_av`] = r.agua_viva || 0;
+    entry[`op${r.numero_operacao}_salv`] = Number(r.salvamentos) || 0;
+    entry[`op${r.numero_operacao}_prev`] = Number(r.prevencoes) || 0;
+    entry[`op${r.numero_operacao}_av`] = Number(r.agua_viva) || 0;
   });
 
   let acum10Salv = 0;
@@ -288,7 +289,7 @@ function getAnalyticsDashboard(filters = {}) {
   }
 
   // 3. Série Temporal Diária (Salvamentos vs Prevenções vs Água-Viva)
-  const dailySalv = db.prepare(`
+  const dailySalv = await queryAll(`
     SELECT
       s.data_ocorrencia as data,
       COUNT(*) as salvamentos,
@@ -300,9 +301,9 @@ function getAnalyticsDashboard(filters = {}) {
     ${salvWhere}
     GROUP BY s.data_ocorrencia
     ORDER BY s.data_ocorrencia ASC
-  `).all(...salvParams);
+  `, ...salvParams);
 
-  const dailyInd = db.prepare(`
+  const dailyInd = await queryAll(`
     SELECT
       i.data_referencia as data,
       SUM(i.prevencoes) as prevencoes,
@@ -313,7 +314,7 @@ function getAnalyticsDashboard(filters = {}) {
     ${indWhere}
     GROUP BY i.data_referencia
     ORDER BY i.data_referencia ASC
-  `).all(...indParams);
+  `, ...indParams);
 
   const temporalMap = new Map();
   const ensureDate = (dt) => {
@@ -336,21 +337,21 @@ function getAnalyticsDashboard(filters = {}) {
   };
   dailySalv.forEach(r => {
     const item = ensureDate(r.data);
-    item.salvamentos = r.salvamentos || 0;
-    item.motoaquatica = r.motoaquatica || 0;
-    item.helicoptero = r.helicoptero || 0;
-    item.quadriciclo = r.quadriciclo || 0;
+    item.salvamentos = Number(r.salvamentos) || 0;
+    item.motoaquatica = Number(r.motoaquatica) || 0;
+    item.helicoptero = Number(r.helicoptero) || 0;
+    item.quadriciclo = Number(r.quadriciclo) || 0;
   });
   dailyInd.forEach(r => {
     const item = ensureDate(r.data);
-    item.prevencoes = r.prevencoes || 0;
-    item.agua_viva = r.agua_viva || 0;
-    item.pessoas_encontradas = r.pessoas_encontradas || 0;
+    item.prevencoes = Number(r.prevencoes) || 0;
+    item.agua_viva = Number(r.agua_viva) || 0;
+    item.pessoas_encontradas = Number(r.pessoas_encontradas) || 0;
   });
   const serieTemporal = Array.from(temporalMap.values()).sort((a, b) => a.data.localeCompare(b.data));
 
   // 4. Equipamentos Empregados & Cruzamento por Bandeira / Litoral
-  const bandeiras = db.prepare(`
+  const bandeiras = (await queryAll(`
     SELECT
       UPPER(s.bandeira) as bandeira,
       COUNT(*) as total,
@@ -362,9 +363,15 @@ function getAnalyticsDashboard(filters = {}) {
     ${salvWhere}
     GROUP BY UPPER(s.bandeira)
     ORDER BY total DESC
-  `).all(...salvParams);
+  `, ...salvParams)).map(r => ({
+    bandeira: r.bandeira,
+    total: Number(r.total) || 0,
+    motoaquatica: Number(r.motoaquatica) || 0,
+    helicoptero: Number(r.helicoptero) || 0,
+    quadriciclo: Number(r.quadriciclo) || 0
+  }));
 
-  const equipamentosPorLitoral = db.prepare(`
+  const equipamentosPorLitoral = (await queryAll(`
     SELECT
       b.litoral,
       COUNT(*) as total,
@@ -376,10 +383,16 @@ function getAnalyticsDashboard(filters = {}) {
     ${salvWhere}
     GROUP BY b.litoral
     ORDER BY total DESC
-  `).all(...salvParams);
+  `, ...salvParams)).map(r => ({
+    litoral: r.litoral,
+    total: Number(r.total) || 0,
+    motoaquatica: Number(r.motoaquatica) || 0,
+    helicoptero: Number(r.helicoptero) || 0,
+    quadriciclo: Number(r.quadriciclo) || 0
+  }));
 
   // 5. Rankings de Criticidade (Top 10 Praias, Top 10 Guaritas, BBMs)
-  const rankingPraias = db.prepare(`
+  const rankingPraias = (await queryAll(`
     SELECT
       b.id,
       b.nome as praia,
@@ -393,12 +406,18 @@ function getAnalyticsDashboard(filters = {}) {
     FROM salvamentos s
     JOIN balnearios b ON b.id = s.balneario_id
     ${salvWhere}
-    GROUP BY b.id
+    GROUP BY b.id, b.nome, b.cidade, b.bbm, b.litoral
     ORDER BY salvamentos DESC
     LIMIT 10
-  `).all(...salvParams);
+  `, ...salvParams)).map(r => ({
+    ...r,
+    salvamentos: Number(r.salvamentos) || 0,
+    motoaquatica: Number(r.motoaquatica) || 0,
+    helicoptero: Number(r.helicoptero) || 0,
+    quadriciclo: Number(r.quadriciclo) || 0
+  }));
 
-  const rankingGuaritas = db.prepare(`
+  const rankingGuaritas = (await queryAll(`
     SELECT
       s.codigo_guarita as guarita,
       b.nome as praia,
@@ -409,13 +428,17 @@ function getAnalyticsDashboard(filters = {}) {
     FROM salvamentos s
     JOIN balnearios b ON b.id = s.balneario_id
     ${salvWhere}
-    GROUP BY s.codigo_guarita, b.id
+    GROUP BY s.codigo_guarita, b.id, b.nome, b.cidade, b.litoral
     HAVING UPPER(TRIM(s.codigo_guarita)) NOT IN ('', 'S/N', 'NAO INFORMADO', 'NÃO INFORMADO')
     ORDER BY salvamentos DESC
     LIMIT 10
-  `).all(...salvParams);
+  `, ...salvParams)).map(r => ({
+    ...r,
+    salvamentos: Number(r.salvamentos) || 0,
+    motoaquatica: Number(r.motoaquatica) || 0
+  }));
 
-  const rankingBbm = db.prepare(`
+  const rankingBbm = (await queryAll(`
     SELECT
       b.bbm,
       COUNT(*) as salvamentos
@@ -424,10 +447,13 @@ function getAnalyticsDashboard(filters = {}) {
     ${salvWhere}
     GROUP BY b.bbm
     ORDER BY salvamentos DESC
-  `).all(...salvParams);
+  `, ...salvParams)).map(r => ({
+    bbm: r.bbm,
+    salvamentos: Number(r.salvamentos) || 0
+  }));
 
   // 6. Distribuição Horária (08h às 20h) e Direção do Vento
-  const horaRows = db.prepare(`
+  const horaRows = (await queryAll(`
     SELECT
       CAST(substr(s.hora_ocorrencia, 1, 2) AS INTEGER) as hora_num,
       COUNT(*) as salvamentos,
@@ -437,7 +463,11 @@ function getAnalyticsDashboard(filters = {}) {
     ${salvWhere}
     GROUP BY hora_num
     ORDER BY hora_num ASC
-  `).all(...salvParams);
+  `, ...salvParams)).map(r => ({
+    hora_num: Number(r.hora_num),
+    salvamentos: Number(r.salvamentos) || 0,
+    motoaquatica: Number(r.motoaquatica) || 0
+  }));
 
   const distribuicaoHoraria = [];
   for (let h = 8; h <= 20; h++) {
@@ -451,7 +481,7 @@ function getAnalyticsDashboard(filters = {}) {
     });
   }
 
-  const ventos = db.prepare(`
+  const ventos = (await queryAll(`
     SELECT
       COALESCE(NULLIF(TRIM(s.vento_direcao), ''), 'Não Informado') as direcao,
       COUNT(*) as quantidade
@@ -460,10 +490,13 @@ function getAnalyticsDashboard(filters = {}) {
     ${salvWhere}
     GROUP BY direcao
     ORDER BY quantidade DESC
-  `).all(...salvParams);
+  `, ...salvParams)).map(r => ({
+    direcao: r.direcao,
+    quantidade: Number(r.quantidade) || 0
+  }));
 
   // 7. Perfil Demográfico (Faixa Etária x Sexo) e Graus de Afogamento
-  const idadeSexoRows = db.prepare(`
+  const idadeSexoRows = (await queryAll(`
     SELECT
       CASE
         WHEN s.vitima_idade IS NULL THEN 'Não Inf.'
@@ -479,7 +512,7 @@ function getAnalyticsDashboard(filters = {}) {
     JOIN balnearios b ON b.id = s.balneario_id
     ${salvWhere}
     GROUP BY faixa, sexo
-  `).all(...salvParams);
+  `, ...salvParams)).map(r => ({ ...r, total: Number(r.total) || 0 }));
 
   const faixasOrdem = ['00-12 (Criança)', '13-17 (Adolesc.)', '18-29 (Jovem)', '30-45 (Adulto)', '46+ anos', 'Não Inf.'];
   const perfilFaixaEtaria = faixasOrdem.map(faixa => {
@@ -489,7 +522,7 @@ function getAnalyticsDashboard(filters = {}) {
     return { faixa, masculino: m, feminino: f, outros: ni, total: m + f + ni };
   }).filter(x => x.total > 0 || x.faixa !== 'Não Inf.');
 
-  const grausAfogamento = db.prepare(`
+  const grausAfogamento = (await queryAll(`
     SELECT
       CASE
         WHEN s.grau_afogamento IS NULL OR s.grau_afogamento = 0 THEN 'Resgate (Sem Grau)'
@@ -501,9 +534,9 @@ function getAnalyticsDashboard(filters = {}) {
     ${salvWhere}
     GROUP BY grau
     ORDER BY total DESC
-  `).all(...salvParams);
+  `, ...salvParams)).map(r => ({ grau: r.grau, total: Number(r.total) || 0 }));
 
-  const topUfs = db.prepare(`
+  const topUfs = (await queryAll(`
     SELECT
       COALESCE(NULLIF(UPPER(TRIM(s.vitima_uf)), ''), 'N/I') as uf,
       COUNT(*) as total
@@ -513,9 +546,9 @@ function getAnalyticsDashboard(filters = {}) {
     GROUP BY uf
     ORDER BY total DESC
     LIMIT 8
-  `).all(...salvParams);
+  `, ...salvParams)).map(r => ({ uf: r.uf, total: Number(r.total) || 0 }));
 
-  const resumoTotaisOperacoes = db.prepare(`
+  const resumoTotaisOperacoes = (await queryAll(`
     SELECT
       numero_operacao,
       MAX(salvamentos) as salvamentos,
@@ -535,13 +568,20 @@ function getAnalyticsDashboard(filters = {}) {
       FROM historico_operacoes_diario
       WHERE numero_operacao IN (7, 8, 9) ${litoral && litoral !== 'Todos' ? ' AND litoral = ?' : ''}
       GROUP BY numero_operacao, dia_operacao
-    )
+    ) AS sub
     GROUP BY numero_operacao
     ORDER BY numero_operacao ASC
-  `).all(...(litoral && litoral !== 'Todos' ? [litoral] : []));
+  `, ...(litoral && litoral !== 'Todos' ? [litoral] : []))).map(r => ({
+    numero_operacao: r.numero_operacao,
+    salvamentos: Number(r.salvamentos) || 0,
+    prevencoes: Number(r.prevencoes) || 0,
+    agua_viva: Number(r.agua_viva) || 0,
+    pessoas_encontradas: Number(r.pessoas_encontradas) || 0,
+    obitos: Number(r.obitos) || 0
+  }));
 
   // 8. Dados Geoespaciais: Guaritas Ativas (com coordenadas GPS) cruzadas com Salvamentos do filtro atual
-  const salvByGuaritaRows = db.prepare(`
+  const salvByGuaritaRows = await queryAll(`
     SELECT
       UPPER(TRIM(s.codigo_guarita)) as codigo,
       COUNT(*) as salvamentos,
@@ -552,10 +592,15 @@ function getAnalyticsDashboard(filters = {}) {
     JOIN balnearios b ON b.id = s.balneario_id
     ${salvWhere}
     GROUP BY UPPER(TRIM(s.codigo_guarita))
-  `).all(...salvParams);
+  `, ...salvParams);
 
   const mapSalvGuarita = new Map();
-  salvByGuaritaRows.forEach(r => mapSalvGuarita.set(r.codigo, r));
+  salvByGuaritaRows.forEach(r => mapSalvGuarita.set(r.codigo, {
+    salvamentos: Number(r.salvamentos) || 0,
+    motoaquatica: Number(r.motoaquatica) || 0,
+    helicoptero: Number(r.helicoptero) || 0,
+    quadriciclo: Number(r.quadriciclo) || 0
+  }));
 
   const gConds = ['g.ativa = 1', 'g.latitude IS NOT NULL', 'g.longitude IS NOT NULL'];
   const gParams = [];
@@ -568,7 +613,7 @@ function getAnalyticsDashboard(filters = {}) {
     gParams.push(bbm);
   }
 
-  const guaritasAtivasRows = db.prepare(`
+  const guaritasAtivasRows = await queryAll(`
     SELECT
       g.id,
       g.codigo,
@@ -582,15 +627,15 @@ function getAnalyticsDashboard(filters = {}) {
     JOIN balnearios b ON b.id = g.balneario_id
     WHERE ${gConds.join(' AND ')}
     ORDER BY g.codigo ASC
-  `).all(...gParams);
+  `, ...gParams);
 
   const mapaGuaritas = guaritasAtivasRows.map(g => {
     const stats = mapSalvGuarita.get(g.codigo.toUpperCase()) || {};
     return {
       id: g.id,
       codigo: g.codigo,
-      lat: g.latitude,
-      lng: g.longitude,
+      lat: Number(g.latitude),
+      lng: Number(g.longitude),
       praia: g.praia,
       cidade: g.cidade,
       bbm: g.bbm,
@@ -602,7 +647,7 @@ function getAnalyticsDashboard(filters = {}) {
     };
   });
 
-  const resumoGuaritas = db.prepare(`
+  const resumoGuaritasRaw = (await queryGet(`
     SELECT
       SUM(CASE WHEN g.ativa = 1 AND g.latitude IS NOT NULL THEN 1 ELSE 0 END) as ativas_total,
       SUM(CASE WHEN g.ativa = 1 AND g.latitude IS NOT NULL AND b.litoral = 'Norte' THEN 1 ELSE 0 END) as ativas_norte,
@@ -611,7 +656,15 @@ function getAnalyticsDashboard(filters = {}) {
       SUM(CASE WHEN g.ativa = 0 OR g.latitude IS NULL THEN 1 ELSE 0 END) as inativas_total
     FROM guaritas g
     JOIN balnearios b ON b.id = g.balneario_id
-  `).get() || {};
+  `)) || {};
+
+  const resumoGuaritas = {
+    ativas_total: Number(resumoGuaritasRaw.ativas_total) || 0,
+    ativas_norte: Number(resumoGuaritasRaw.ativas_norte) || 0,
+    ativas_sul: Number(resumoGuaritasRaw.ativas_sul) || 0,
+    ativas_ai: Number(resumoGuaritasRaw.ativas_ai) || 0,
+    inativas_total: Number(resumoGuaritasRaw.inativas_total) || 0
+  };
 
   return {
     filtro_aplicado: {
@@ -625,11 +678,11 @@ function getAnalyticsDashboard(filters = {}) {
     },
     kpis: {
       salvamentos_total: totalSalv,
-      prevencoes: kpiInd.prevencoes || 0,
-      agua_viva: kpiInd.agua_viva || 0,
-      pessoas_encontradas: kpiInd.pessoas_encontradas || 0,
-      obitos: (kpiSalv.obitos_salv || 0) + (kpiInd.obitos_mar || 0) + (kpiInd.obitos_ai || 0),
-      media_idade: kpiSalv.media_idade || 0,
+      prevencoes: Number(kpiInd.prevencoes) || 0,
+      agua_viva: Number(kpiInd.agua_viva) || 0,
+      pessoas_encontradas: Number(kpiInd.pessoas_encontradas) || 0,
+      obitos: (Number(kpiSalv.obitos_salv) || 0) + (Number(kpiInd.obitos_mar) || 0) + (Number(kpiInd.obitos_ai) || 0),
+      media_idade: mediaIdadeVal,
       total_atuacoes_gv: totalAtuacoesGv,
       media_gvs_por_salvamento: totalSalv ? Number((totalAtuacoesGv / totalSalv).toFixed(2)) : 0,
       equipamentos: {

@@ -4,6 +4,22 @@
 > **Stack**: Node.js + Express (Backend) · SQLite local (migração direta para PostgreSQL) · React + Vite (Frontend)
 > **Última atualização**: 2026-12-01
 
+## 📋 DECISÃO DE ARQUITETURA — Suporte Nativo a Supabase (PostgreSQL) + Vercel Serverless — 2026-12-01
+> **Contexto:** Como a Vercel utiliza sistema de arquivos efêmero em funções serverless, o SQLite em arquivo não persiste dados em produção nem suporta escritas concorrentes de múltiplos operadores. Preparamos o backend completo para rodar com **Supabase (PostgreSQL)** em produção na Vercel mantendo **SQLite** como fallback local automático.
+- **Adaptador Híbrido (`server/src/db/connection.js` + `schema.js`):**
+  - Instala `pg` (`Pool` com SSL) ativado automaticamente quando `DATABASE_URL` (ou `SUPABASE_DB_URL` / `POSTGRES_URL`) está definida; sem a variável, usa `node:sqlite` via lazy-require local.
+  - Conversor automático de placeholders `?` -> `$1, $2...` e interface `async/await` unificada (`queryAll`, `queryGet`, `execRun`, `execSql`, `withTransaction`).
+  - `POSTGRES_SCHEMA_SQL` criado em `schema.js` com `SERIAL`, `DOUBLE PRECISION` e todos os índices.
+- **Serviços e Rotas Async (`api.js`, `analyticsService.js`, `resumoDiarioService.js`, `planilhaDivulgacaoService.js`):**
+  - Todas as consultas convertidas para `async/await` com casting numérico seguro (`Number(...)`) para `bigint` do PostgreSQL, `substr(...)` no lugar de `strftime`, `LOWER(...) LIKE LOWER(...)` e alias em subqueries (`AS sub`).
+  - `/api/backup/sqlite` exporta snapshot JSON completo das tabelas quando conectado ao Supabase.
+- **Vercel Serverless (`api/index.js` + `vercel.json` + `server/src/index.js`):**
+  - Entrypoint `api/index.js` inicializa o schema sob demanda e roteia `/api/(.*)` no `vercel.json`.
+- **Migração de Dados (`scripts/migrar_sqlite_para_supabase.js` + `.env.example`):**
+  - Script em lote para migrar 100% do `data/sisverao.sqlite` (operações, balneários, guaritas GPS, salvamentos, GVs 1:N e indicadores diários) para o Supabase com reset automático das `SEQUENCE`s (`setval`).
+
+---
+
 ## ✅ FEATURE — Entregas 2 e 3: PWA/Mobile, Modo Sala de Situação (TV), Coordenadas das 297 Guaritas Ativas, Mapa de Calor (Leaflet), Alertas Climáticos e Backup SQLite — 2026-12-01
 > **Contexto:** Conclusão das Entregas 2 e 3 do plano do Dashboard Analítico após envio do CSV oficial de guaritas com coordenadas geográficas.
 - **Ingestão Geoespacial (`scripts/importar_guaritas_coords.js` + `data/guaritas_coordenadas.csv` + `schema.js`):**
