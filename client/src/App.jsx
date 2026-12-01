@@ -5,6 +5,7 @@ import ResumoDiarioTab from './components/ResumoDiarioTab';
 import LancamentoRapidoTab from './components/LancamentoRapidoTab';
 import ExploradorTab from './components/ExploradorTab';
 import InteligenciaTab from './components/InteligenciaTab';
+import AnalyticsDashboardTab from './components/AnalyticsDashboardTab';
 import ConfigOperacaoModal from './components/ConfigOperacaoModal';
 
 const getTodayIso = () => {
@@ -151,6 +152,14 @@ export default function App() {
         </button>
 
         <button
+          className={`nav-tab-btn ${activeTab === 'analytics' ? 'active' : ''}`}
+          onClick={() => setActiveTab('analytics')}
+        >
+          <LayoutDashboard size={18} />
+          Dashboard Analítico (BI)
+        </button>
+
+        <button
           className={`nav-tab-btn ${activeTab === 'inteligencia' ? 'active' : ''}`}
           onClick={() => setActiveTab('inteligencia')}
         >
@@ -245,6 +254,13 @@ export default function App() {
             operacaoAtiva={operacaoAtiva}
             refreshTrigger={refreshTrigger}
             onDataChanged={handleDataSaved}
+          />
+        )}
+
+        {activeTab === 'analytics' && (
+          <AnalyticsDashboardTab
+            operacaoAtiva={operacaoAtiva}
+            refreshTrigger={refreshTrigger}
           />
         )}
 

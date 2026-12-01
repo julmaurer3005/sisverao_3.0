@@ -2,7 +2,20 @@
 
 > Documentação viva de descobertas técnicas. Atualizada automaticamente.
 > **Stack**: Node.js + Express (Backend) · SQLite local (migração direta para PostgreSQL) · React + Vite (Frontend)
-> **Última atualização**: 2026-11-30
+> **Última atualização**: 2026-12-01
+
+## ✅ FEATURE — Nova Aba Dashboard Analítico (BI & Analytics com Recharts) — Entrega 1 — 2026-12-01
+> **Contexto:** Implementação da Entrega 1 do Dashboard Analítico em nova aba dedicada (`Dashboard Analítico (BI)`), alimentada pelo histórico completo das últimas temporadas (7ª, 8ª, 9ª e 10ª Op.).
+- **Dependência:** `recharts` instalado em `client/package.json`.
+- **Backend (`server/src/services/analyticsService.js` + `GET /api/analytics`):**
+  - Filtros combináveis por `operacao` (`10`, `9`, `8`, `7`, `todas`), `temporada` (`Total`, `Pre`, `Alta`, `Baixa`), `litoral`, `bbm` (`1º BBM`..`13º BBM`) e período (`data_inicio`, `data_fim`).
+  - Cálculo de KPIs executivos com delta percentual vs operação anterior, média de GVs por resgate (`salvamento_guarda_vidas`), média de idade e contagem de equipamentos (Motoaquática, Helicóptero, Quadriciclo).
+  - Séries e rankings: comparativo acumulado dia-a-dia (Dia 1–80 da Alta Temporada), curva diária Salvamentos vs Prevenções com marcação de fim de semana/feriados, Top 10 Praias, Top 10 Guaritas, BBMs, distribuição horária (pico 15h–18h), ventos, faixa etária × sexo, graus de afogamento e origem (UF).
+- **Frontend (`client/src/components/AnalyticsDashboardTab.jsx` e `App.jsx`):**
+  - Adicionada nova aba `Dashboard Analítico (BI)` preservando intacta a aba `Inteligência Climática & Gráficos`.
+- **⚠️ Acesso à Planilha de Guaritas/Coordenadas:** O link `1YC2qfs-HGI2ykmGgcM6HcMB6ZFvnrUyN6Aqs9s3DSlM` retornou tela de login do Google (planilha privada/restrita), pendente de liberação para leitura pública ou envio em CSV para a Entrega 3 (Mapa).
+
+---
 
 ## ✅ FEATURE — Inclusão e Contagem de Helicóptero e Quadriciclo nos Equipamentos Empregados — 2026-11-30
 > **Contexto:** Solicitação do usuário para expandir o rastreamento e contagem de equipamentos empregados no resgate além da Motoaquática, passando a identificar e contabilizar **Helicóptero** e **Quadriciclo** no parser do e193, banco, relatórios e gráficos.

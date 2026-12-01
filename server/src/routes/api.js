@@ -7,6 +7,7 @@ const { fetchWeatherForCity, degToCompass } = require('../services/weatherServic
 const { getResumoDiarioCompleto } = require('../services/resumoDiarioService');
 const { classifyTemporada, getPhaseDateBounds } = require('../services/phaseHelper');
 const { fetchPlanilhaDivulgacao } = require('../services/planilhaDivulgacaoService');
+const { getAnalyticsDashboard } = require('../services/analyticsService');
 
 const getTodayDateIso = () => {
   const now = new Date();
@@ -695,6 +696,16 @@ router.get('/estatisticas', (req, res) => {
     faixa_horaria: faixaHoraria,
     tipos
   });
+});
+
+// --- 6.1 DASHBOARD ANALÍTICO (BI MULTI-OPERAÇÕES) ---
+router.get('/analytics', (req, res) => {
+  try {
+    const result = getAnalyticsDashboard(req.query);
+    res.json(result);
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
 });
 
 // --- 7. SMART TEXT PARSER (e193) & CLIMA AUTOMÁTICO ---
