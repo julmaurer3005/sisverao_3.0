@@ -69,7 +69,7 @@ Transformar o módulo analítico em um **Centro de Comando de Dados Operacionais
 
 #### Dimensões e Gráficos Planejados:
 1. **Curva de Salvamentos vs Prevenções**: Gráfico de linha dupla demonstrando a eficácia do trabalho preventivo (quando a prevenção sobe, os resgates caem).
-2. **Impacto da Motoaquática**: Gráfico de rosca/donut mostrando a fatia de resgates auxiliados por motoaquática em mar revolto (bandeira vermelha).
+2. **Impacto da Motoaquática**: Gráfico de rosca/donut mostrando a fatia de resgates auxiliados por motoaquática em mar revolto. também fazer para quadriciclo e helicoptero
 3. **Distribuição Horária (Pico de Banhistas)**: Gráfico de barras verticais das 08h às 20h destacando o pico crítico (tradicionalmente entre 15h e 18h).
 4. **Comparativo Multi-Operações**: Barras agrupadas comparando a 6ª, 7ª, 8ª, 9ª e 10ª Operação Verão.
 
@@ -81,15 +81,15 @@ Além do Dashboard, podemos evoluir o sistema nos seguintes eixos:
 
 #### A. Inteligência e Operação
 - **Alertas Preditivos de Risco**: Alerta inteligente baseado na previsão do tempo ("*Alerta: Vento Nordeste forte previsto para sábado à tarde — historicamente responsável por 62% dos salvamentos em Tramandaí e Imbé*").
-- **Dossiê / Relatório Executivo em PDF**: Geração de relatório consolidado em PDF com 1 clique para despacho com a Chefia e Comando-Geral (com tabelas e gráficos em alta resolução).
+- **Dossiê / Relatório Executivo em PDF**: Geração de relatório consolidado em PDF com 1 clique para despacho com a Chefia e Comando-Geral (com tabelas e gráficos em alta resolução). (fica para a proxima etapa)
 
 #### B. Gestão de Dados e Confiabilidade
 - **Backup & Restauração Integrada**: Botão no frontend para exportar backup completo do banco SQLite (`sisverao.sqlite`) ou restaurar snapshots.
-- **Exportação Multiformato no Explorador**: Além de CSV, permitir exportar planilhas Excel formatadas (`.xlsx`) com abas separadas por Litoral e BBM.
+
 
 #### C. Usabilidade e Interface
 - **Modo Tela Cheia para Sala de Situação / TV**: Modo apresentação em tela cheia com alternância automática entre o Dashboard de BI e os Cartazes Oficiais para monitores da Sala de Operações.
-- **PWA / Otimização Mobile**: Ajuste de layout responsivo para consulta ágil por comandantes de pelotão diretamente na praia via smartphone.
+- **PWA / Otimização Mobile**: Ajuste de layout responsivo para consulta ágil por comandantes de pelotão diretamente na praia via smartphone. muito importante ter isso
 
 ---
 

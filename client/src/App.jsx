@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { LayoutDashboard, Sparkles, Database, BarChart3, Shield, Flame, Settings, Clock, FileText, Tv, Pause, Play, SkipForward, X, HardDriveDownload, Smartphone } from 'lucide-react';
+import { LayoutDashboard, Sparkles, Database, BarChart3, Shield, Flame, Settings, Clock, FileText, Tv, Pause, Play, SkipForward, X, HardDriveDownload, Smartphone, Users, LogOut } from 'lucide-react';
 import PreliminarTab from './components/PreliminarTab';
 import ResumoDiarioTab from './components/ResumoDiarioTab';
 import LancamentoRapidoTab from './components/LancamentoRapidoTab';
@@ -7,6 +7,9 @@ import ExploradorTab from './components/ExploradorTab';
 import InteligenciaTab from './components/InteligenciaTab';
 import AnalyticsDashboardTab from './components/AnalyticsDashboardTab';
 import ConfigOperacaoModal from './components/ConfigOperacaoModal';
+import LoginPage from './components/LoginPage';
+import AdminUsuariosTab from './components/AdminUsuariosTab';
+import { getAuthToken, clearAuthToken } from './utils/authFetch';
 
 const getTodayIso = () => {
   const d = new Date();
@@ -31,6 +34,8 @@ const getFaseAtualOperacao = (op, refDate = getTodayIso()) => {
 };
 
 export default function App() {
+  const [currentUser, setCurrentUser] = useState(null);
+  const [authChecking, setAuthChecking] = useState(true);
   const [activeTab, setActiveTab] = useState('resumo_diario');
   const [temporada, setTemporada] = useState('Total'); // 'Total' | 'Pre' | 'Alta' | 'Baixa'
   const autoTemporadaOpIdRef = useRef(null);
@@ -39,6 +44,41 @@ export default function App() {
   const [operacaoAtiva, setOperacaoAtiva] = useState(null);
   const [isConfigOpen, setIsConfigOpen] = useState(false);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
+
+  // Validação de sessão salva no carregamento + listener de 401
+  useEffect(() => {
+    const token = getAuthToken();
+    if (!token) {
+      setAuthChecking(false);
+    } else {
+      fetch('/api/auth/me')
+        .then(async (r) => {
+          if (!r.ok) return null;
+          return r.json();
+        })
+        .then((d) => {
+          if (d && d.user) setCurrentUser(d.user);
+          else clearAuthToken();
+        })
+        .catch(() => {
+          clearAuthToken();
+        })
+        .finally(() => setAuthChecking(false));
+    }
+
+    const onUnauthorized = () => {
+      setCurrentUser(null);
+      setActiveTab('resumo_diario');
+    };
+    window.addEventListener('sisverao:unauthorized', onUnauthorized);
+    return () => window.removeEventListener('sisverao:unauthorized', onUnauthorized);
+  }, []);
+
+  const handleLogout = () => {
+    clearAuthToken();
+    setCurrentUser(null);
+    setActiveTab('resumo_diario');
+  };
 
   // Modo Sala de Situação (Tela Cheia / TV)
   const [tvMode, setTvMode] = useState(false);
@@ -126,11 +166,13 @@ export default function App() {
   };
 
   useEffect(() => {
+    if (!currentUser) return;
     loadOperacao();
-  }, [refreshTrigger]);
+  }, [refreshTrigger, currentUser]);
 
   // Busca frase Buenas
   useEffect(() => {
+    if (!currentUser) return;
     fetch('/api/buenas')
       .then(async (r) => {
         const ct = r.headers.get('content-type') || '';
@@ -142,7 +184,7 @@ export default function App() {
         else setFraseBuenas('Buenas e me espalho! Nos braços dos gaúchos!');
       })
       .catch(() => setFraseBuenas('Buenas e me espalho! Nos braços dos gaúchos!'));
-  }, []);
+  }, [currentUser]);
 
   const handleDataSaved = () => {
     setRefreshTrigger(prev => prev + 1);
@@ -152,6 +194,28 @@ export default function App() {
     setOperacaoAtiva(updatedOp);
     setRefreshTrigger(prev => prev + 1);
   };
+
+  if (authChecking) {
+    return (
+      <div style={{
+        minHeight: '100vh',
+        display: 'flex',
+        alignItems: 'center',
+        justifyContent: 'center',
+        background: 'var(--bg-primary)',
+        color: 'var(--text-muted)',
+        fontSize: '0.95rem'
+      }}>
+        Verificando sessão...
+      </div>
+    );
+  }
+
+  if (!currentUser) {
+    return <LoginPage onLoginSuccess={(user) => setCurrentUser(user)} />;
+  }
+
+  const isAdmin = currentUser.perfil === 'ADMIN';
 
   return (
     <div className={`app-container ${tvMode ? 'tv-mode' : ''}`}>
@@ -222,7 +286,7 @@ export default function App() {
           {/* Botão Backup SQLite 1-Clique */}
           {!tvMode && (
             <a
-              href="/api/backup/sqlite"
+              href={`/api/backup/sqlite?token=${encodeURIComponent(getAuthToken())}`}
               download
               className="btn-secondary"
               style={{
@@ -233,7 +297,7 @@ export default function App() {
                 padding: '0.45rem 0.75rem',
                 textDecoration: 'none'
               }}
-              title="Baixar cópia de segurança completa do banco de dados SQLite"
+              title="Baixar cópia de segurança completa do banco de dados"
             >
               <HardDriveDownload size={15} />
               <span>Backup DB</span>
@@ -260,6 +324,50 @@ export default function App() {
               <Settings size={15} />
               <span>Configurar Operação</span>
             </button>
+          )}
+
+          {/* Identificação do Usuário Logado + Sair */}
+          {!tvMode && (
+            <div style={{
+              display: 'flex',
+              alignItems: 'center',
+              gap: '0.45rem',
+              padding: '0.32rem 0.65rem',
+              borderRadius: '8px',
+              background: 'rgba(255, 255, 255, 0.05)',
+              border: '1px solid rgba(255, 255, 255, 0.1)',
+              fontSize: '0.78rem'
+            }}>
+              <span style={{ fontWeight: 700, color: '#f8fafc' }}>{currentUser.nome_guerra}</span>
+              <span style={{
+                fontSize: '0.68rem',
+                fontWeight: 700,
+                padding: '0.1rem 0.4rem',
+                borderRadius: '999px',
+                background: isAdmin ? 'rgba(255, 183, 3, 0.18)' : 'rgba(56, 189, 248, 0.16)',
+                color: isAdmin ? '#fbbf24' : '#38bdf8'
+              }}>
+                {isAdmin ? 'ADMIN' : 'USUÁRIO'}
+              </span>
+              <button
+                onClick={handleLogout}
+                title="Sair do sistema"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.25rem',
+                  background: 'transparent',
+                  border: 'none',
+                  color: '#fca5a5',
+                  cursor: 'pointer',
+                  fontSize: '0.76rem',
+                  padding: '0.1rem 0.25rem'
+                }}
+              >
+                <LogOut size={14} />
+                <span>Sair</span>
+              </button>
+            </div>
           )}
         </div>
       </header>
@@ -313,6 +421,16 @@ export default function App() {
           <BarChart3 size={18} />
           Inteligência Climática & Gráficos
         </button>
+
+        {isAdmin && (
+          <button
+            className={`nav-tab-btn ${activeTab === 'admin_usuarios' ? 'active' : ''}`}
+            onClick={() => setActiveTab('admin_usuarios')}
+          >
+            <Users size={18} />
+            Admin de Usuários
+          </button>
+        )}
       </nav>
 
       {/* Conteúdo Principal */}
@@ -417,6 +535,10 @@ export default function App() {
             operacaoAtiva={operacaoAtiva}
             refreshTrigger={refreshTrigger}
           />
+        )}
+
+        {activeTab === 'admin_usuarios' && isAdmin && (
+          <AdminUsuariosTab currentUser={currentUser} />
         )}
       </main>
 

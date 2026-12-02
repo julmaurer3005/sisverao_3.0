@@ -2,7 +2,25 @@
 
 > Documentação viva de descobertas técnicas. Atualizada automaticamente.
 > **Stack**: Node.js + Express (Backend) · SQLite local (migração direta para PostgreSQL) · React + Vite (Frontend)
-> **Última atualização**: 2026-12-01
+> **Última atualização**: 2026-12-02
+
+## ✅ FEATURE — Sistema de Login + Administração de Usuários (ADMIN / USUÁRIO) — 2026-12-02
+> **Validado end-to-end contra Supabase PostgreSQL + build Vite:**
+- **Banco (`server/src/db/schema.js`):** tabela `usuarios` (`nome`, `id_funcional`, `nome_guerra`, `email`, `perfil` `ADMIN|USUARIO`, `senha_hash`, `ativo`) compatível com PostgreSQL e SQLite, com seed automático do primeiro ADMIN caso a tabela esteja vazia.
+- **Autenticação Stateless (`server/src/services/authService.js`):** hash de senha com `crypto.scryptSync` + salt aleatório e token JWT HS256 assinado via `crypto.createHmac` (100% compatível com Vercel Serverless, sem dependências externas). Login aceita **E-mail** ou **ID Funcional**.
+- **Controle de Acesso (`server/src/routes/api.js`):** todas as rotas `/api/*` (exceto `/api/status` e `/api/auth/login`) exigem `requireAuth`; `ADMIN` e `USUARIO` têm o mesmo acesso operacional, sendo `/api/admin/usuarios` exclusivo de `requireAdmin`.
+- **Frontend (`LoginPage.jsx`, `AdminUsuariosTab.jsx`, `authFetch.js`, `App.jsx`):** interceptor global de `fetch` anexando `Authorization: Bearer`, tela de login institucional CBMRS, badge do usuário + botão Sair no header e aba **Admin de Usuários** visível apenas para `ADMIN`.
+- **⚠️ Gotcha `connection.js`:** `queryAll`, `queryGet` e `execRun` recebem parâmetros de forma variádica (`...params`), e não em array `[...]` — passar array causa `bind message supplies 1 parameters, but prepared statement requires N` no `pg`.
+
+---
+
+## ✅ FUNCIONA + ⚠️ GOTCHA — Produção Vercel + Supabase PostgreSQL Online — 2026-12-01
+> **Confirmado em produção:** `https://client-alpha-coral-71.vercel.app/api/status` retornando `{"status":"online","engine":"postgresql",...}` com a `10ª Operação Verão 2026/2027` ativa e dados migrados no Supabase.
+- **Gotcha do `vercel.json` (SPA rewrite interceptando `/api/*`):**
+  - ❌ Ter `"framework": "vite"` e rewrite `"source": "/(.*)"` -> `"/index.html"` fazia a Vercel devolver `index.html` (HTML) para `/api/status` e `/api/operacoes` em vez de acionar `/api/index.js`.
+  - ✅ **Correção (`bfa9c78`):** remover `"framework": "vite"`, configurar `"buildCommand": "npm --prefix client install && npm --prefix client run build"` e usar negative lookahead `"/((?!api/).*)"` no rewrite de fallback da SPA.
+
+---
 
 ## 📋 DECISÃO DE ARQUITETURA — Suporte Nativo a Supabase (PostgreSQL) + Vercel Serverless — 2026-12-01
 > **Contexto:** Como a Vercel utiliza sistema de arquivos efêmero em funções serverless, o SQLite em arquivo não persiste dados em produção nem suporta escritas concorrentes de múltiplos operadores. Preparamos o backend completo para rodar com **Supabase (PostgreSQL)** em produção na Vercel mantendo **SQLite** como fallback local automático.

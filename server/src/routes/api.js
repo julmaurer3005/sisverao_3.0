@@ -9,6 +9,14 @@ const { getResumoDiarioCompleto } = require('../services/resumoDiarioService');
 const { classifyTemporada, getPhaseDateBounds } = require('../services/phaseHelper');
 const { fetchPlanilhaDivulgacao } = require('../services/planilhaDivulgacaoService');
 const { getAnalyticsDashboard } = require('../services/analyticsService');
+const {
+  hashPassword,
+  verifyPassword,
+  signToken,
+  sanitizeUser,
+  requireAuth,
+  requireAdmin
+} = require('../services/authService');
 
 const getTodayDateIso = () => {
   const now = new Date();
@@ -18,11 +26,235 @@ const getTodayDateIso = () => {
   return `${year}-${month}-${day}`;
 };
 
-// --- 1. STATUS E OPERAÇÃO ATIVA ---
+// --- 1. STATUS E OPERAÇÃO ATIVA (PÚBLICO) ---
 router.get('/status', async (req, res) => {
   try {
     const op = await queryGet('SELECT * FROM operacoes WHERE ativa = 1 LIMIT 1');
     res.json({ status: 'online', engine: isPostgres ? 'postgresql' : 'sqlite', operacao: op });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- 1B. AUTENTICAÇÃO (LOGIN PÚBLICO) ---
+router.post('/auth/login', async (req, res) => {
+  try {
+    const loginRaw = String(req.body?.login || req.body?.email || '').trim();
+    const senha = String(req.body?.senha || '');
+
+    if (!loginRaw || !senha) {
+      return res.status(400).json({ error: 'Informe o e-mail (ou ID funcional) e a senha.' });
+    }
+
+    const userRow = await queryGet(
+      'SELECT * FROM usuarios WHERE LOWER(email) = LOWER(?) OR id_funcional = ? LIMIT 1',
+      loginRaw, loginRaw
+    );
+
+    if (!userRow || !verifyPassword(senha, userRow.senha_hash)) {
+      return res.status(401).json({ error: 'Credenciais inválidas. Verifique seu e-mail/ID funcional e senha.' });
+    }
+
+    if (Number(userRow.ativo) !== 1) {
+      return res.status(403).json({ error: 'Usuário desativado. Contate um administrador do SISVERÃO.' });
+    }
+
+    const user = sanitizeUser(userRow);
+    const token = signToken(user);
+    res.json({ token, user });
+  } catch (err) {
+    res.status(500).json({ error: 'Erro ao realizar login: ' + err.message });
+  }
+});
+
+// A partir daqui, TODAS as rotas da API exigem autenticação
+router.use(requireAuth);
+
+router.get('/auth/me', (req, res) => {
+  res.json({ user: req.user });
+});
+
+router.put('/auth/alterar-senha', async (req, res) => {
+  try {
+    const senhaAtual = String(req.body?.senha_atual || '');
+    const novaSenha = String(req.body?.nova_senha || '');
+
+    if (!senhaAtual || novaSenha.length < 6) {
+      return res.status(400).json({ error: 'Informe a senha atual e uma nova senha com pelo menos 6 caracteres.' });
+    }
+
+    const userRow = await queryGet('SELECT * FROM usuarios WHERE id = ?', req.user.id);
+    if (!userRow || !verifyPassword(senhaAtual, userRow.senha_hash)) {
+      return res.status(400).json({ error: 'Senha atual incorreta.' });
+    }
+
+    const novoHash = hashPassword(novaSenha);
+    await execRun(
+      'UPDATE usuarios SET senha_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+      novoHash, req.user.id
+    );
+
+    res.json({ success: true, message: 'Senha alterada com sucesso.' });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- 1C. ADMINISTRAÇÃO DE USUÁRIOS (EXCLUSIVO ADMIN) ---
+router.get('/admin/usuarios', requireAdmin, async (req, res) => {
+  try {
+    const rows = await queryAll(
+      `SELECT id, nome, id_funcional, nome_guerra, email, perfil, ativo, created_at, updated_at
+       FROM usuarios
+       ORDER BY CASE WHEN perfil = 'ADMIN' THEN 0 ELSE 1 END, LOWER(nome_guerra) ASC`
+    );
+    res.json(rows.map(sanitizeUser));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.post('/admin/usuarios', requireAdmin, async (req, res) => {
+  try {
+    const nome = String(req.body?.nome || '').trim();
+    const id_funcional = String(req.body?.id_funcional || '').trim();
+    const nome_guerra = String(req.body?.nome_guerra || '').trim();
+    const email = String(req.body?.email || '').trim().toLowerCase();
+    const perfil = String(req.body?.perfil || 'USUARIO').trim().toUpperCase();
+    const senha = String(req.body?.senha || '');
+    const ativo = req.body?.ativo === undefined ? 1 : (req.body.ativo ? 1 : 0);
+
+    if (!nome || !id_funcional || !nome_guerra || !email) {
+      return res.status(400).json({ error: 'Preencha Nome, ID Funcional, Nome de Guerra e E-mail.' });
+    }
+    if (!['ADMIN', 'USUARIO'].includes(perfil)) {
+      return res.status(400).json({ error: 'Perfil inválido. Utilize ADMIN ou USUARIO.' });
+    }
+    if (senha.length < 6) {
+      return res.status(400).json({ error: 'A senha inicial deve ter pelo menos 6 caracteres.' });
+    }
+
+    const dup = await queryGet(
+      'SELECT id, email, id_funcional FROM usuarios WHERE LOWER(email) = LOWER(?) OR id_funcional = ? LIMIT 1',
+      email, id_funcional
+    );
+    if (dup) {
+      if (String(dup.email).toLowerCase() === email) {
+        return res.status(409).json({ error: 'Já existe um usuário cadastrado com este e-mail.' });
+      }
+      return res.status(409).json({ error: 'Já existe um usuário cadastrado com este ID Funcional.' });
+    }
+
+    const senhaHash = hashPassword(senha);
+    await execRun(
+      `INSERT INTO usuarios (nome, id_funcional, nome_guerra, email, perfil, senha_hash, ativo)
+       VALUES (?, ?, ?, ?, ?, ?, ?)`,
+      nome, id_funcional, nome_guerra, email, perfil, senhaHash, ativo
+    );
+
+    const created = await queryGet('SELECT * FROM usuarios WHERE LOWER(email) = LOWER(?) LIMIT 1', email);
+    res.status(201).json(sanitizeUser(created));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/admin/usuarios/:id', requireAdmin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    const existing = await queryGet('SELECT * FROM usuarios WHERE id = ?', id);
+    if (!existing) {
+      return res.status(404).json({ error: 'Usuário não encontrado.' });
+    }
+
+    const nome = String(req.body?.nome ?? existing.nome).trim();
+    const id_funcional = String(req.body?.id_funcional ?? existing.id_funcional).trim();
+    const nome_guerra = String(req.body?.nome_guerra ?? existing.nome_guerra).trim();
+    const email = String(req.body?.email ?? existing.email).trim().toLowerCase();
+    const perfil = String(req.body?.perfil ?? existing.perfil).trim().toUpperCase();
+    const ativo = req.body?.ativo === undefined ? Number(existing.ativo) : (req.body.ativo ? 1 : 0);
+    const novaSenha = req.body?.senha ? String(req.body.senha) : '';
+
+    if (!nome || !id_funcional || !nome_guerra || !email) {
+      return res.status(400).json({ error: 'Preencha Nome, ID Funcional, Nome de Guerra e E-mail.' });
+    }
+    if (!['ADMIN', 'USUARIO'].includes(perfil)) {
+      return res.status(400).json({ error: 'Perfil inválido. Utilize ADMIN ou USUARIO.' });
+    }
+    if (novaSenha && novaSenha.length < 6) {
+      return res.status(400).json({ error: 'A nova senha deve ter pelo menos 6 caracteres.' });
+    }
+
+    // Impede remover ou desativar o último ADMIN ativo
+    if (existing.perfil === 'ADMIN' && (perfil !== 'ADMIN' || ativo !== 1)) {
+      const adminsAtivos = await queryGet(
+        "SELECT COUNT(*) AS cnt FROM usuarios WHERE perfil = 'ADMIN' AND ativo = 1 AND id <> ?",
+        id
+      );
+      if (Number(adminsAtivos?.cnt || 0) === 0) {
+        return res.status(400).json({ error: 'Não é possível desativar ou rebaixar o único administrador ativo.' });
+      }
+    }
+
+    const dup = await queryGet(
+      'SELECT id, email, id_funcional FROM usuarios WHERE (LOWER(email) = LOWER(?) OR id_funcional = ?) AND id <> ? LIMIT 1',
+      email, id_funcional, id
+    );
+    if (dup) {
+      if (String(dup.email).toLowerCase() === email) {
+        return res.status(409).json({ error: 'Outro usuário já utiliza este e-mail.' });
+      }
+      return res.status(409).json({ error: 'Outro usuário já utiliza este ID Funcional.' });
+    }
+
+    if (novaSenha) {
+      const senhaHash = hashPassword(novaSenha);
+      await execRun(
+        `UPDATE usuarios
+         SET nome = ?, id_funcional = ?, nome_guerra = ?, email = ?, perfil = ?, ativo = ?, senha_hash = ?, updated_at = CURRENT_TIMESTAMP
+         WHERE id = ?`,
+        nome, id_funcional, nome_guerra, email, perfil, ativo, senhaHash, id
+      );
+    } else {
+      await execRun(
+        `UPDATE usuarios
+         SET nome = ?, id_funcional = ?, nome_guerra = ?, email = ?, perfil = ?, ativo = ?, updated_at = CURRENT_TIMESTAMP
+         WHERE id = ?`,
+        nome, id_funcional, nome_guerra, email, perfil, ativo, id
+      );
+    }
+
+    const updated = await queryGet('SELECT * FROM usuarios WHERE id = ?', id);
+    res.json(sanitizeUser(updated));
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.delete('/admin/usuarios/:id', requireAdmin, async (req, res) => {
+  try {
+    const id = Number(req.params.id);
+    if (id === Number(req.user.id)) {
+      return res.status(400).json({ error: 'Você não pode excluir o seu próprio usuário enquanto estiver logado.' });
+    }
+
+    const existing = await queryGet('SELECT * FROM usuarios WHERE id = ?', id);
+    if (!existing) {
+      return res.status(404).json({ error: 'Usuário não encontrado.' });
+    }
+
+    if (existing.perfil === 'ADMIN') {
+      const adminsAtivos = await queryGet(
+        "SELECT COUNT(*) AS cnt FROM usuarios WHERE perfil = 'ADMIN' AND ativo = 1 AND id <> ?",
+        id
+      );
+      if (Number(adminsAtivos?.cnt || 0) === 0) {
+        return res.status(400).json({ error: 'Não é possível excluir o único administrador ativo.' });
+      }
+    }
+
+    await execRun('DELETE FROM usuarios WHERE id = ?', id);
+    res.json({ success: true, id });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }

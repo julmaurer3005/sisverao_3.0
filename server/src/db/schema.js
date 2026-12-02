@@ -183,6 +183,20 @@ const POSTGRES_SCHEMA_SQL = `
     UNIQUE(operacao_id, mes, ano)
   );
 
+  -- 12. Usuários do Sistema (Login e Controle de Acesso)
+  CREATE TABLE IF NOT EXISTS usuarios (
+    id SERIAL PRIMARY KEY,
+    nome TEXT NOT NULL,
+    id_funcional TEXT NOT NULL UNIQUE,
+    nome_guerra TEXT NOT NULL,
+    email TEXT NOT NULL UNIQUE,
+    perfil TEXT NOT NULL DEFAULT 'USUARIO',
+    senha_hash TEXT NOT NULL,
+    ativo INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+  );
+
   -- Índices
   CREATE INDEX IF NOT EXISTS idx_salvamentos_data ON salvamentos(operacao_id, data_ocorrencia);
   CREATE INDEX IF NOT EXISTS idx_salvamentos_temporada ON salvamentos(operacao_id, temporada);
@@ -366,6 +380,19 @@ const SQLITE_SCHEMA_SQL = `
     UNIQUE(operacao_id, mes, ano)
   );
 
+  CREATE TABLE IF NOT EXISTS usuarios (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    nome TEXT NOT NULL,
+    id_funcional TEXT NOT NULL UNIQUE,
+    nome_guerra TEXT NOT NULL,
+    email TEXT NOT NULL UNIQUE,
+    perfil TEXT NOT NULL DEFAULT 'USUARIO',
+    senha_hash TEXT NOT NULL,
+    ativo INTEGER NOT NULL DEFAULT 1,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP,
+    updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+  );
+
   CREATE INDEX IF NOT EXISTS idx_salvamentos_data ON salvamentos(operacao_id, data_ocorrencia);
   CREATE INDEX IF NOT EXISTS idx_salvamentos_temporada ON salvamentos(operacao_id, temporada);
   CREATE INDEX IF NOT EXISTS idx_salvamentos_balneario ON salvamentos(balneario_id);
@@ -377,8 +404,11 @@ const SQLITE_SCHEMA_SQL = `
 `;
 
 async function initSchema() {
+  const { ensureDefaultAdmin } = require('../services/authService');
+
   if (isPostgres) {
     await execSql(POSTGRES_SCHEMA_SQL);
+    await ensureDefaultAdmin();
     console.log('✅ Esquema PostgreSQL (Supabase) inicializado com sucesso.');
     return;
   }
@@ -409,6 +439,7 @@ async function initSchema() {
     db.exec('ALTER TABLE guaritas ADD COLUMN longitude REAL;');
   }
 
+  await ensureDefaultAdmin();
   console.log('✅ Esquema do banco de dados SQLite inicializado com sucesso.');
 }
 
