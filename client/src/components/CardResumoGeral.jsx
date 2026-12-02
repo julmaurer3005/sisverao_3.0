@@ -1,6 +1,7 @@
 import React, { useRef, useState } from 'react';
 import { toPng } from 'html-to-image';
 import { Camera, Copy, Check } from 'lucide-react';
+import ResponsivePosterStage from './ResponsivePosterStage';
 
 export default function CardResumoGeral({ data }) {
   const cardRef = useRef(null);
@@ -64,21 +65,22 @@ export default function CardResumoGeral({ data }) {
   };
 
   return (
-    <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.75rem' }}>
+    <div style={{ width: '100%', display: 'flex', flexDirection: 'column', alignItems: 'center', gap: '0.75rem' }}>
       {/* Botões de Ação */}
-      <div style={{ display: 'flex', gap: '0.75rem', width: '100%', maxWidth: '640px', justifyContent: 'space-between' }}>
-        <button onClick={handleDownload} disabled={downloading} className="btn-primary" style={{ flex: 1, padding: '0.5rem' }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '0.6rem', width: '100%', maxWidth: '640px', justifyContent: 'space-between' }}>
+        <button onClick={handleDownload} disabled={downloading} className="btn-primary" style={{ flex: '1 1 200px', padding: '0.5rem' }}>
           <Camera size={15} />
           {downloading ? 'Gerando Imagem...' : '📸 Baixar Imagem (PNG)'}
         </button>
-        <button onClick={handleCopyText} className="btn-secondary" style={{ flex: 1, padding: '0.5rem' }}>
+        <button onClick={handleCopyText} className="btn-secondary" style={{ flex: '1 1 200px', padding: '0.5rem' }}>
           {copied ? <Check size={15} color="#2ec4b6" /> : <Copy size={15} />}
           {copied ? 'Copiado para WhatsApp!' : '📋 Copiar Texto Formatado'}
         </button>
       </div>
 
       {/* Cartaz Oficial Idêntico à Imagem 1 */}
-      <div ref={cardRef} className="cartaz-oficial-wrapper" style={{ width: '640px', background: '#0e1726', color: 'white', fontFamily: 'Arial, sans-serif', fontSize: '11px', boxShadow: '0 10px 30px rgba(0,0,0,0.6)' }}>
+      <ResponsivePosterStage baseWidth={640}>
+        <div ref={cardRef} className="cartaz-oficial-wrapper" style={{ width: '640px', background: '#0e1726', color: 'white', fontFamily: 'Arial, sans-serif', fontSize: '11px', boxShadow: '0 10px 30px rgba(0,0,0,0.6)' }}>
         {/* Cabeçalho do Cartaz */}
         <div style={{ background: '#1c2e4a', padding: '10px 14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '2px solid #000' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
@@ -451,7 +453,8 @@ export default function CardResumoGeral({ data }) {
             <div>DURANTE O MÊS DE FEVEREIRO, O ACUMULADO DE MORTES POR AFOGAMENTO É DE <strong>{obitos.mes_fevereiro}</strong></div>
           </div>
         </div>
-      </div>
+        </div>
+      </ResponsivePosterStage>
     </div>
   );
 }
