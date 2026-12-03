@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { toPng } from 'html-to-image';
 import { Camera, Copy, Check } from 'lucide-react';
 import ResponsivePosterStage from './ResponsivePosterStage';
+import logoVeraoTotal from '../assets/logo_verao_total.png';
 
 export default function CardResumoGeral({ data }) {
   const cardRef = useRef(null);
@@ -84,12 +85,12 @@ export default function CardResumoGeral({ data }) {
         {/* Cabeçalho do Cartaz */}
         <div style={{ background: '#1c2e4a', padding: '10px 14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '2px solid #000' }}>
           <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
-            <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1 }}>
-              <span style={{ fontSize: '9px', textTransform: 'lowercase', color: '#ff7b00', fontWeight: 'bold' }}>operação</span>
-              <span style={{ fontSize: '16px', fontWeight: 900, color: '#ff3b30' }}>verão</span>
-              <span style={{ fontSize: '11px', fontWeight: 800, color: '#00b4d8' }}>total</span>
-            </div>
-            <div style={{ marginLeft: '12px' }}>
+            <img
+              src={logoVeraoTotal}
+              alt="Operação Verão Total"
+              style={{ height: '46px', width: 'auto', display: 'block', objectFit: 'contain', borderRadius: '6px' }}
+            />
+            <div style={{ marginLeft: '6px' }}>
               <div style={{ fontSize: '15px', fontWeight: 900, color: '#fff' }}>{operacao_numero}ª Op. Verão</div>
               <div style={{ fontSize: '12px', fontWeight: 'bold', color: '#cbd5e1' }}>{ano_operacao}</div>
             </div>

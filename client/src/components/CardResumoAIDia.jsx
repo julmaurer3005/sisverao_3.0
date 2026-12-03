@@ -2,6 +2,7 @@ import React, { useRef, useState } from 'react';
 import { toPng } from 'html-to-image';
 import { Camera, Copy, Check } from 'lucide-react';
 import ResponsivePosterStage from './ResponsivePosterStage';
+import logoVeraoTotal from '../assets/logo_verao_total.png';
 
 export default function CardResumoAIDia({ data }) {
   const cardRef = useRef(null);
@@ -144,11 +145,11 @@ export default function CardResumoAIDia({ data }) {
             boxSizing: 'border-box'
           }}
         >
-          <div style={{ display: 'flex', flexDirection: 'column', lineHeight: 1 }}>
-            <span style={{ fontSize: '9px', textTransform: 'lowercase', color: '#ffea00', fontWeight: 'bold' }}>operação</span>
-            <span style={{ fontSize: '16px', fontWeight: 900, color: '#ff3b30' }}>verão</span>
-            <span style={{ fontSize: '11px', fontWeight: 800, color: '#00b4d8' }}>total</span>
-          </div>
+          <img
+            src={logoVeraoTotal}
+            alt="Operação Verão Total"
+            style={{ height: '44px', width: 'auto', display: 'block', objectFit: 'contain', borderRadius: '6px' }}
+          />
 
           <div
             style={{
