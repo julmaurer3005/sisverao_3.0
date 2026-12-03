@@ -1,7 +1,8 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { LayoutDashboard, Sparkles, Database, BarChart3, Shield, Flame, Settings, Clock, FileText, Tv, Pause, Play, SkipForward, X, HardDriveDownload, Smartphone, Users, LogOut } from 'lucide-react';
+import { LayoutDashboard, Sparkles, Database, BarChart3, Shield, Flame, Settings, Clock, FileText, Tv, Pause, Play, SkipForward, X, HardDriveDownload, Smartphone, Users, LogOut, Monitor } from 'lucide-react';
 import PreliminarTab from './components/PreliminarTab';
 import ResumoDiarioTab from './components/ResumoDiarioTab';
+import PainelTvTab from './components/PainelTvTab';
 import LancamentoRapidoTab from './components/LancamentoRapidoTab';
 import ExploradorTab from './components/ExploradorTab';
 import InteligenciaTab from './components/InteligenciaTab';
@@ -83,7 +84,7 @@ export default function App() {
   // Modo Sala de Situação (Tela Cheia / TV)
   const [tvMode, setTvMode] = useState(false);
   const [tvPaused, setTvPaused] = useState(false);
-  const tvSlides = ['analytics', 'resumo_diario', 'preliminar'];
+  const tvSlides = ['painel_tv', 'analytics', 'resumo_diario', 'preliminar'];
 
   // Prompt de instalação PWA (Mobile / Desktop)
   const [installPrompt, setInstallPrompt] = useState(null);
@@ -391,6 +392,14 @@ export default function App() {
         </button>
 
         <button
+          className={`nav-tab-btn ${activeTab === 'painel_tv' ? 'active' : ''}`}
+          onClick={() => setActiveTab('painel_tv')}
+        >
+          <Monitor size={18} />
+          Painel TV (Estatísticas)
+        </button>
+
+        <button
           className={`nav-tab-btn ${activeTab === 'lancamento' ? 'active' : ''}`}
           onClick={() => setActiveTab('lancamento')}
         >
@@ -436,7 +445,7 @@ export default function App() {
       {/* Conteúdo Principal */}
       <main className="main-content">
         {/* Barra Global de Seleção de Temporada (Alta vs Baixa) */}
-        {(activeTab === 'preliminar' || activeTab === 'resumo_diario') && (
+        {(activeTab === 'preliminar' || activeTab === 'resumo_diario' || activeTab === 'painel_tv') && (
           <div className="season-selector-bar" style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap', gap: '0.75rem' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '0.5rem', fontSize: '0.9rem', color: 'var(--text-muted)' }}>
               <Shield size={16} color="var(--cbm-red)" />
@@ -502,6 +511,16 @@ export default function App() {
         {activeTab === 'resumo_diario' && (
           <ResumoDiarioTab
             key={`resumo-${refreshTrigger}-${temporada}-${operacaoAtiva?.id}`}
+            temporada={temporada}
+            dataRef={dataRef}
+            onDataChange={setDataRef}
+            operacaoAtiva={operacaoAtiva}
+          />
+        )}
+
+        {activeTab === 'painel_tv' && (
+          <PainelTvTab
+            key={`painel-tv-${refreshTrigger}-${temporada}-${operacaoAtiva?.id}`}
             temporada={temporada}
             dataRef={dataRef}
             onDataChange={setDataRef}

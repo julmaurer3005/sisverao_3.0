@@ -197,6 +197,19 @@ const POSTGRES_SCHEMA_SQL = `
     updated_at TEXT DEFAULT CURRENT_TIMESTAMP
   );
 
+  -- 13. Dados de Efetivo & Guarda-Vidas do Painel TV (Planilha Sheets / Edição)
+  CREATE TABLE IF NOT EXISTS painel_tv_efetivo (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    sheets_url TEXT,
+    efetivo_gv_dia INTEGER DEFAULT 0,
+    efetivo_gv_disponivel_pct TEXT DEFAULT '0,00%',
+    efetivo_total_embarcado INTEGER DEFAULT 0,
+    guarda_vidas_cbm INTEGER DEFAULT 0,
+    guarda_vidas_bm INTEGER DEFAULT 0,
+    guarda_vidas_gvct INTEGER DEFAULT 0,
+    updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+  );
+
   -- Índices
   CREATE INDEX IF NOT EXISTS idx_salvamentos_data ON salvamentos(operacao_id, data_ocorrencia);
   CREATE INDEX IF NOT EXISTS idx_salvamentos_temporada ON salvamentos(operacao_id, temporada);
@@ -393,6 +406,18 @@ const SQLITE_SCHEMA_SQL = `
     updated_at TEXT DEFAULT CURRENT_TIMESTAMP
   );
 
+  CREATE TABLE IF NOT EXISTS painel_tv_efetivo (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    sheets_url TEXT,
+    efetivo_gv_dia INTEGER DEFAULT 0,
+    efetivo_gv_disponivel_pct TEXT DEFAULT '0,00%',
+    efetivo_total_embarcado INTEGER DEFAULT 0,
+    guarda_vidas_cbm INTEGER DEFAULT 0,
+    guarda_vidas_bm INTEGER DEFAULT 0,
+    guarda_vidas_gvct INTEGER DEFAULT 0,
+    updated_at TEXT DEFAULT CURRENT_TIMESTAMP
+  );
+
   CREATE INDEX IF NOT EXISTS idx_salvamentos_data ON salvamentos(operacao_id, data_ocorrencia);
   CREATE INDEX IF NOT EXISTS idx_salvamentos_temporada ON salvamentos(operacao_id, temporada);
   CREATE INDEX IF NOT EXISTS idx_salvamentos_balneario ON salvamentos(balneario_id);
@@ -408,6 +433,7 @@ async function initSchema() {
 
   if (isPostgres) {
     await execSql(POSTGRES_SCHEMA_SQL);
+    await execSql('ALTER TABLE painel_tv_efetivo ADD COLUMN IF NOT EXISTS guarda_vidas_bm INTEGER DEFAULT 0;');
     await ensureDefaultAdmin();
     console.log('✅ Esquema PostgreSQL (Supabase) inicializado com sucesso.');
     return;
@@ -437,6 +463,11 @@ async function initSchema() {
   }
   if (!guaritaCols.includes('longitude')) {
     db.exec('ALTER TABLE guaritas ADD COLUMN longitude REAL;');
+  }
+
+  const painelCols = db.prepare('PRAGMA table_info(painel_tv_efetivo)').all().map(c => c.name);
+  if (!painelCols.includes('guarda_vidas_bm')) {
+    db.exec('ALTER TABLE painel_tv_efetivo ADD COLUMN guarda_vidas_bm INTEGER DEFAULT 0;');
   }
 
   await ensureDefaultAdmin();
