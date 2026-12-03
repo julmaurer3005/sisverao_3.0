@@ -1944,4 +1944,134 @@ router.put('/painel-tv/efetivo', async (req, res) => {
   }
 });
 
+// --- 11. BOLETIM DE TURNO (MANHÃ / TARDE — ABA 'ENVIAR CHEFE') ---
+const BOLETIM_TURNO_SHEETS_URL =
+  process.env.BOLETIM_TURNO_SHEETS_URL ||
+  'https://docs.google.com/spreadsheets/d/1vWdD-Bk7xCc_BM9CjdonpX_WBMsLa6orR0mXMnFWdqU/export?format=csv&gid=1327232851';
+
+function parseBoletimTurnoCsv(csvText) {
+  const splitCsvLine = (line) => {
+    const out = [];
+    let cur = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') inQuotes = !inQuotes;
+      else if (ch === ',' && !inQuotes) { out.push(cur.trim()); cur = ''; }
+      else cur += ch;
+    }
+    out.push(cur.trim());
+    return out;
+  };
+
+  const norm = (s) =>
+    String(s || '')
+      .trim()
+      .toLowerCase()
+      .normalize('NFD')
+      .replace(/[\u0300-\u036f]/g, '');
+
+  const makeRegion = (nome) => ({
+    nome,
+    permanente: 0,
+    nao_permanente: 0,
+    total_ativadas: 0,
+    desativadas: 0,
+    inexistentes: 0,
+    gvm: 0,
+    gvct: 0,
+    total_efetivo: 0
+  });
+
+  const data = {
+    turno: 'Turno Manhã',
+    data_referencia: '',
+    geral: {
+      permanente: 0,
+      nao_permanente: 0,
+      total_ativadas: 0,
+      gvm_total: 0,
+      gvct_total: 0,
+      efetivo_total: 0
+    },
+    regioes: {
+      norte: makeRegion('LITORAL NORTE'),
+      sul: makeRegion('LITORAL SUL'),
+      aguas_internas: makeRegion('ÁGUAS INTERNAS')
+    }
+  };
+
+  let section = 'geral';
+  const lines = String(csvText || '').split(/\r?\n/);
+
+  for (const rawLine of lines) {
+    if (!rawLine.trim()) continue;
+    const cols = splitCsvLine(rawLine);
+    const colA = (cols[0] || '').trim();
+    const colB = (cols[1] || '').trim();
+    const key = norm(colA);
+    if (!key) continue;
+
+    if (key.includes('turno')) {
+      data.turno = colA;
+      if (colB) data.data_referencia = colB;
+      continue;
+    }
+    if (key === 'litoral norte') { section = 'norte'; continue; }
+    if (key === 'litoral sul') { section = 'sul'; continue; }
+    if (key === 'aguas internas') { section = 'aguas_internas'; continue; }
+
+    const val = parseIntSafe(colB);
+
+    if (section === 'geral') {
+      if (key.includes('nao permanente')) data.geral.nao_permanente = val;
+      else if (key.includes('permanente')) data.geral.permanente = val;
+      else if (key.includes('total geral')) data.geral.total_ativadas = val;
+    } else {
+      const reg = data.regioes[section];
+      if (key.includes('nao permanente')) reg.nao_permanente = val;
+      else if (key.includes('permanente')) reg.permanente = val;
+      else if (key.includes('total ativadas')) reg.total_ativadas = val;
+      else if (key.includes('desativada')) reg.desativadas = val;
+      else if (key.includes('inexistente')) reg.inexistentes = val;
+      else if (key === 'gvm') reg.gvm = val;
+      else if (key === 'gvct') reg.gvct = val;
+      else if (key === 'total') reg.total_efetivo = val;
+    }
+  }
+
+  // Totais gerais de efetivo somando as 3 regiões
+  const regs = Object.values(data.regioes);
+  data.geral.gvm_total = regs.reduce((acc, r) => acc + r.gvm, 0);
+  data.geral.gvct_total = regs.reduce((acc, r) => acc + r.gvct, 0);
+  data.geral.efetivo_total = regs.reduce((acc, r) => acc + (r.total_efetivo || (r.gvm + r.gvct)), 0);
+  if (!data.geral.total_ativadas) {
+    data.geral.total_ativadas = data.geral.permanente + data.geral.nao_permanente;
+  }
+
+  return data;
+}
+
+router.get('/boletim-turno', async (req, res) => {
+  try {
+    const csvUrl = normalizeSheetsCsvUrl(BOLETIM_TURNO_SHEETS_URL);
+    const resp = await fetch(csvUrl, { redirect: 'follow' });
+    if (!resp.ok) {
+      return res.status(502).json({ error: `Falha ao acessar planilha Google Sheets (HTTP ${resp.status})` });
+    }
+    const csvText = await resp.text();
+    const parsed = parseBoletimTurnoCsv(csvText);
+    const opAtiva = await queryGet('SELECT numero_operacao, nome FROM operacoes WHERE ativa = 1 LIMIT 1');
+
+    res.json({
+      ...parsed,
+      operacao_numero: opAtiva?.numero_operacao || 10,
+      operacao_nome: opAtiva?.nome || '10ª Operação Verão',
+      updated_at: new Date().toISOString()
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Erro ao carregar Boletim de Turno: ' + err.message });
+  }
+});
+
 module.exports = router;

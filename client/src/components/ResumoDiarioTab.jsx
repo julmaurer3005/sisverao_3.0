@@ -3,8 +3,9 @@ import CardResumoGeral from './CardResumoGeral';
 import CardResumoAIDia from './CardResumoAIDia';
 import CardResumoAIAcumulado from './CardResumoAIAcumulado';
 import CardResumoDivulgacao from './CardResumoDivulgacao';
+import CardBoletimTurno from './CardBoletimTurno';
 import GerenciarPostosModal from './GerenciarPostosModal';
-import { Calendar, FileText, Waves, Award, SlidersHorizontal, ChevronLeft, ChevronRight, Sparkles } from 'lucide-react';
+import { Calendar, FileText, Waves, Award, SlidersHorizontal, ChevronLeft, ChevronRight, Sparkles, Sun } from 'lucide-react';
 import fallbackResumoDiario from '../data/fallbackResumoDiario.json';
 
 export default function ResumoDiarioTab({ dataRef, onDataChange, temporada }) {
@@ -327,6 +328,29 @@ export default function ResumoDiarioTab({ dataRef, onDataChange, temporada }) {
             <Sparkles size={15} color="#ef4444" />
             4. Card Redes Sociais (10ª Op)
           </button>
+
+          <button
+            type="button"
+            onClick={() => setModeloAtivo('boletim_turno')}
+            className={`btn-secondary ${modeloAtivo === 'boletim_turno' ? 'active' : ''}`}
+            style={{
+              flex: 1,
+              minWidth: '220px',
+              display: 'flex',
+              alignItems: 'center',
+              justifyContent: 'center',
+              gap: '0.45rem',
+              fontSize: '0.82rem',
+              padding: '0.5rem',
+              background: modeloAtivo === 'boletim_turno' ? 'rgba(249, 115, 22, 0.2)' : 'var(--bg-tertiary)',
+              borderColor: modeloAtivo === 'boletim_turno' ? '#f97316' : 'var(--border-color)',
+              color: modeloAtivo === 'boletim_turno' ? '#fdba74' : 'white',
+              boxShadow: modeloAtivo === 'boletim_turno' ? '0 0 12px rgba(249, 115, 22, 0.28)' : 'none'
+            }}
+          >
+            <Sun size={15} color="#f97316" />
+            5. Boletim de Turno (Manhã/Tarde)
+          </button>
         </div>
       </div>
 
@@ -347,6 +371,7 @@ export default function ResumoDiarioTab({ dataRef, onDataChange, temporada }) {
           {modeloAtivo === 'ai_dia' && <CardResumoAIDia data={data} />}
           {modeloAtivo === 'ai_acum' && <CardResumoAIAcumulado data={data} />}
           {modeloAtivo === 'divulgacao' && <CardResumoDivulgacao data={data} />}
+          {modeloAtivo === 'boletim_turno' && <CardBoletimTurno />}
         </div>
       )}
 
