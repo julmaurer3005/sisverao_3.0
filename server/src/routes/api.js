@@ -1717,4 +1717,231 @@ router.get('/guaritas', async (req, res) => {
   }
 });
 
+// --- 10. PAINEL TV (RELATÓRIO DE DADOS E ESTATÍSTICAS) ---
+const DEFAULT_EFETIVO_SHEETS_URL =
+  process.env.EFETIVO_SHEETS_URL ||
+  'https://docs.google.com/spreadsheets/d/1jYCOTeiK1im9Z5UWkHDtfxe5Gki0qcVyJEPSizZq0no/edit?gid=1689106434#gid=1689106434';
+
+function normalizeSheetsCsvUrl(rawUrl) {
+  if (!rawUrl) return '';
+  const trimmed = String(rawUrl).trim();
+  if (!trimmed) return '';
+  if (trimmed.includes('format=csv') || trimmed.includes('output=csv')) return trimmed;
+  const idMatch = trimmed.match(/\/spreadsheets\/d\/([a-zA-Z0-9-_]+)/);
+  if (!idMatch) return trimmed;
+  const gidMatch = trimmed.match(/gid=(\d+)/);
+  const gid = gidMatch ? gidMatch[1] : '0';
+  return `https://docs.google.com/spreadsheets/d/${idMatch[1]}/export?format=csv&gid=${gid}`;
+}
+
+function parseIntSafe(v) {
+  if (v === null || v === undefined) return 0;
+  const digits = String(v).replace(/\./g, '').replace(/,/g, '.').replace(/[^\d.-]/g, '');
+  const n = parseInt(digits, 10);
+  return Number.isFinite(n) ? n : 0;
+}
+
+async function syncEfetivoFromSheetsUrl(sheetsUrl) {
+  const csvUrl = normalizeSheetsCsvUrl(sheetsUrl);
+  if (!csvUrl) return null;
+  const resp = await fetch(csvUrl, { redirect: 'follow' });
+  if (!resp.ok) throw new Error(`HTTP ${resp.status} ao consultar planilha de efetivo`);
+  const csvText = await resp.text();
+  const lines = csvText.split(/\r?\n/).map(l => l.trim()).filter(Boolean);
+  if (lines.length < 2) return null;
+
+  const splitCsvLine = (line) => {
+    const out = [];
+    let cur = '';
+    let inQuotes = false;
+    for (let i = 0; i < line.length; i++) {
+      const ch = line[i];
+      if (ch === '"') inQuotes = !inQuotes;
+      else if (ch === ',' && !inQuotes) { out.push(cur.trim()); cur = ''; }
+      else cur += ch;
+    }
+    out.push(cur.trim());
+    return out;
+  };
+
+  const headers = splitCsvLine(lines[0]).map(h =>
+    h.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '')
+  );
+  const values = splitCsvLine(lines[1]);
+
+  const findVal = (patterns) => {
+    for (const pat of patterns) {
+      const idx = headers.findIndex(h => pat.test(h));
+      if (idx !== -1 && values[idx] !== undefined && values[idx] !== '') return values[idx];
+    }
+    return null;
+  };
+
+  const gvDia = findVal([/total.*dia/, /efetivo.*gv.*dia/, /gv.*dia/]);
+  const pctDisp = findVal([/%.*disp/, /percent.*disp/, /disponivel/]);
+  const totalEmb = findVal([/embarcado/, /efetivo.*total/]);
+  const cbm = findVal([/\bcbm\b/, /gv.*cbm/]);
+  const bm = findVal([/\bbm\b/, /brigada/]);
+  const gvct = findVal([/\bgvct\b/, /civis/, /temporario/]);
+
+  return {
+    efetivo_gv_dia: gvDia !== null ? parseIntSafe(gvDia) : undefined,
+    efetivo_gv_disponivel_pct: pctDisp !== null ? String(pctDisp).trim() : undefined,
+    efetivo_total_embarcado: totalEmb !== null ? parseIntSafe(totalEmb) : undefined,
+    guarda_vidas_cbm: cbm !== null ? parseIntSafe(cbm) : undefined,
+    guarda_vidas_bm: bm !== null ? parseIntSafe(bm) : undefined,
+    guarda_vidas_gvct: gvct !== null ? parseIntSafe(gvct) : undefined
+  };
+}
+
+router.get('/painel-tv', async (req, res) => {
+  try {
+    const temporada = req.query.temporada || 'Total';
+    const dataRef = req.query.data || getTodayDateIso();
+    const forceSync = req.query.sync === '1';
+
+    const opAtiva = await queryGet('SELECT id FROM operacoes WHERE ativa = 1 LIMIT 1');
+    const resumo = await getResumoDiarioCompleto(opAtiva ? opAtiva.id : null, dataRef, temporada);
+
+    // Guaritas ativas da planilha oficial de divulgação (guaritas_norte, guaritas_sul, guaritas_ai)
+    let guaritas = { litoral_norte: 0, litoral_sul: 0, aguas_abrigadas: 0, total: 0, fonte: 'cache' };
+    try {
+      const divRes = await fetchPlanilhaDivulgacao();
+      const d = divRes?.dados || {};
+      const ln = Number(d.guaritas_norte ?? d.at_lit_norte) || 0;
+      const ls = Number(d.guaritas_sul ?? d.at_lit_sul) || 0;
+      const aa = Number(d.guaritas_ai ?? d.at_abrigadas) || 0;
+      guaritas = {
+        litoral_norte: ln,
+        litoral_sul: ls,
+        aguas_abrigadas: aa,
+        total: ln + ls + aa,
+        fonte: divRes?.fonte || 'planilha'
+      };
+    } catch {
+      const cache = await queryGet('SELECT at_lit_norte, at_lit_sul, at_abrigadas FROM dados_divulgacao_planilha WHERE id = 1');
+      if (cache) {
+        const ln = Number(cache.at_lit_norte) || 0;
+        const ls = Number(cache.at_lit_sul) || 0;
+        const aa = Number(cache.at_abrigadas) || 0;
+        guaritas = { litoral_norte: ln, litoral_sul: ls, aguas_abrigadas: aa, total: ln + ls + aa, fonte: 'cache' };
+      }
+    }
+
+    // Efetivo & Guarda-Vidas (sincronizado ao vivo da aba DADOS do Google Sheets com cache no banco)
+    let efetivoRow = await queryGet('SELECT * FROM painel_tv_efetivo WHERE id = 1');
+    if (!efetivoRow) {
+      await execRun(
+        `INSERT INTO painel_tv_efetivo (id, sheets_url, efetivo_gv_dia, efetivo_gv_disponivel_pct, efetivo_total_embarcado, guarda_vidas_cbm, guarda_vidas_bm, guarda_vidas_gvct)
+         VALUES (1, ?, 0, '0,00%', 0, 0, 0, 0)`,
+        DEFAULT_EFETIVO_SHEETS_URL
+      );
+      efetivoRow = await queryGet('SELECT * FROM painel_tv_efetivo WHERE id = 1');
+    } else if (!efetivoRow.sheets_url) {
+      await execRun('UPDATE painel_tv_efetivo SET sheets_url = ? WHERE id = 1', DEFAULT_EFETIVO_SHEETS_URL);
+      efetivoRow.sheets_url = DEFAULT_EFETIVO_SHEETS_URL;
+    }
+
+    let syncError = null;
+    const sheetsUrl = efetivoRow?.sheets_url || DEFAULT_EFETIVO_SHEETS_URL;
+    if (sheetsUrl) {
+      try {
+        const parsed = await syncEfetivoFromSheetsUrl(sheetsUrl);
+        if (parsed) {
+          const nextGvDia = parsed.efetivo_gv_dia ?? Number(efetivoRow.efetivo_gv_dia || 0);
+          const nextPct = parsed.efetivo_gv_disponivel_pct ?? (efetivoRow.efetivo_gv_disponivel_pct || '0,00%');
+          const nextEmb = parsed.efetivo_total_embarcado ?? Number(efetivoRow.efetivo_total_embarcado || 0);
+          const nextCbm = parsed.guarda_vidas_cbm ?? Number(efetivoRow.guarda_vidas_cbm || 0);
+          const nextBm = parsed.guarda_vidas_bm ?? Number(efetivoRow.guarda_vidas_bm || 0);
+          const nextGvct = parsed.guarda_vidas_gvct ?? Number(efetivoRow.guarda_vidas_gvct || 0);
+
+          await execRun(
+            `UPDATE painel_tv_efetivo
+             SET efetivo_gv_dia = ?, efetivo_gv_disponivel_pct = ?, efetivo_total_embarcado = ?,
+                 guarda_vidas_cbm = ?, guarda_vidas_bm = ?, guarda_vidas_gvct = ?, updated_at = CURRENT_TIMESTAMP
+             WHERE id = 1`,
+            nextGvDia, nextPct, nextEmb, nextCbm, nextBm, nextGvct
+          );
+          efetivoRow = await queryGet('SELECT * FROM painel_tv_efetivo WHERE id = 1');
+        }
+      } catch (err) {
+        syncError = err.message;
+      }
+    }
+
+    const diaGeral = resumo?.card1_geral?.dia?.totais?.geral || {};
+    const acumGeral = resumo?.card1_geral?.acumulado?.totais?.geral || {};
+    const cbm = Number(efetivoRow?.guarda_vidas_cbm || 0);
+    const bm = Number(efetivoRow?.guarda_vidas_bm || 0);
+    const gvct = Number(efetivoRow?.guarda_vidas_gvct || 0);
+
+    res.json({
+      operacao_numero: resumo.operacao_numero,
+      ano_operacao: resumo.ano_operacao,
+      data_referencia: resumo.data_referencia || dataRef,
+      temporada,
+      guaritas,
+      salvamentos: {
+        acumulado: Number(acumGeral.salvamentos || 0),
+        hoje: Number(diaGeral.salvamentos || 0)
+      },
+      indicadores: {
+        prevencoes: Number(acumGeral.prevencoes || 0),
+        agua_viva: Number(acumGeral.agua_viva || 0),
+        pessoas_encontradas: Number(acumGeral.pessoas_encontradas || 0)
+      },
+      efetivo: {
+        sheets_url: efetivoRow?.sheets_url || '',
+        gv_dia: Number(efetivoRow?.efetivo_gv_dia || 0),
+        gv_disponivel_pct: efetivoRow?.efetivo_gv_disponivel_pct || '0,00%',
+        total_embarcado: Number(efetivoRow?.efetivo_total_embarcado || 0),
+        cbm,
+        bm,
+        gvct,
+        guarda_vidas_total: cbm + bm + gvct,
+        updated_at: efetivoRow?.updated_at || null
+      },
+      sync_error: syncError
+    });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+router.put('/painel-tv/efetivo', async (req, res) => {
+  try {
+    const existing = await queryGet('SELECT * FROM painel_tv_efetivo WHERE id = 1');
+    const sheets_url = req.body?.sheets_url !== undefined ? String(req.body.sheets_url || '').trim() : (existing?.sheets_url || '');
+    const efetivo_gv_dia = req.body?.gv_dia !== undefined ? parseIntSafe(req.body.gv_dia) : Number(existing?.efetivo_gv_dia || 0);
+    const efetivo_gv_disponivel_pct = req.body?.gv_disponivel_pct !== undefined
+      ? String(req.body.gv_disponivel_pct || '0,00%').trim()
+      : (existing?.efetivo_gv_disponivel_pct || '0,00%');
+    const efetivo_total_embarcado = req.body?.total_embarcado !== undefined ? parseIntSafe(req.body.total_embarcado) : Number(existing?.efetivo_total_embarcado || 0);
+    const guarda_vidas_cbm = req.body?.cbm !== undefined ? parseIntSafe(req.body.cbm) : Number(existing?.guarda_vidas_cbm || 0);
+    const guarda_vidas_bm = req.body?.bm !== undefined ? parseIntSafe(req.body.bm) : Number(existing?.guarda_vidas_bm || 0);
+    const guarda_vidas_gvct = req.body?.gvct !== undefined ? parseIntSafe(req.body.gvct) : Number(existing?.guarda_vidas_gvct || 0);
+
+    if (!existing) {
+      await execRun(
+        `INSERT INTO painel_tv_efetivo (id, sheets_url, efetivo_gv_dia, efetivo_gv_disponivel_pct, efetivo_total_embarcado, guarda_vidas_cbm, guarda_vidas_bm, guarda_vidas_gvct, updated_at)
+         VALUES (1, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)`,
+        sheets_url, efetivo_gv_dia, efetivo_gv_disponivel_pct, efetivo_total_embarcado, guarda_vidas_cbm, guarda_vidas_bm, guarda_vidas_gvct
+      );
+    } else {
+      await execRun(
+        `UPDATE painel_tv_efetivo
+         SET sheets_url = ?, efetivo_gv_dia = ?, efetivo_gv_disponivel_pct = ?, efetivo_total_embarcado = ?,
+             guarda_vidas_cbm = ?, guarda_vidas_bm = ?, guarda_vidas_gvct = ?, updated_at = CURRENT_TIMESTAMP
+         WHERE id = 1`,
+        sheets_url, efetivo_gv_dia, efetivo_gv_disponivel_pct, efetivo_total_embarcado, guarda_vidas_cbm, guarda_vidas_bm, guarda_vidas_gvct
+      );
+    }
+
+    const updated = await queryGet('SELECT * FROM painel_tv_efetivo WHERE id = 1');
+    res.json({ success: true, efetivo: updated });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
 module.exports = router;
