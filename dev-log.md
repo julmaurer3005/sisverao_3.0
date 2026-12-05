@@ -4,6 +4,16 @@
 > **Stack**: Node.js + Express (Backend) · SQLite local (migração direta para PostgreSQL) · React + Vite (Frontend)
 > **Última atualização**: 2026-12-05
 
+## ✅ SEGURANÇA — Hardening Completo (Anti-Força Bruta Persistente, Rate Limit, SSRF, CORS, Headers HTTP e Senha Forte) — 2026-12-05
+> **Validado end-to-end contra Supabase PostgreSQL + build Vite:**
+- **Anti-Força Bruta Persistente (`server/src/services/securityService.js`):** consulta `audit_logs` em janela deslizante de 15 min (funciona entre instâncias serverless da Vercel), bloqueando com `HTTP 429` + `Retry-After` + evento `LOGIN_BLOQUEADO` após **5 falhas por conta** ou **15 falhas por IP** (`[401, 401, 401, 401, 401, 429]` validado).
+- **Anti-DoS / Flood:** rate limiter `120 req/min` global em `/api` e `20 req/min` em `/api/auth/login`, além de redução do limite de payload JSON de `10mb` para `2mb`.
+- **Anti-SSRF (`validateGoogleSheetsUrl`):** `sheets_url` no Painel TV restringido exclusivamente a `https://docs.google.com/spreadsheets/...` (bloqueando `http://169.254.169.254/...` com `400`).
+- **Headers HTTP & CORS (`server/src/index.js` + `vercel.json`):** `X-Powered-By` desativado, `X-Frame-Options: DENY`, `X-Content-Type-Options: nosniff`, `Strict-Transport-Security`, `Referrer-Policy`, `Permissions-Policy`, `CSP` na API e CORS restrito a same-origin / `*.vercel.app` / `localhost` / `ALLOWED_ORIGINS`.
+- **Política de Senha Forte:** mínimo 8 caracteres com letras e números exigidos no backend e frontend.
+
+---
+
 ## ✅ FEATURE — Sistema Completo de Logs de Acesso e Auditoria (Exclusivo ADMIN) — 2026-12-05
 > **Validado end-to-end contra Supabase PostgreSQL + build Vite:**
 - **Banco (`server/src/db/schema.js`):** tabela `audit_logs` com snapshot completo do usuário (`usuario_id`, `usuario_nome`, `usuario_nome_guerra`, `usuario_id_funcional`, `usuario_email`, `usuario_perfil`), ação (`LOGIN_SUCESSO`, `LOGIN_FALHA`, `LOGOUT`, `ALTERAR_SENHA`, `CADASTRO`, `EDICAO`, `EXCLUSAO`, `IMPORTACAO`), entidade/ID, `dados_anteriores` e `dados_novos` em JSON sanitizado (senhas/tokens ocultos), `ip`, `user_agent`, rota e status HTTP.

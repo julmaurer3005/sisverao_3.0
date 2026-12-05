@@ -8,6 +8,7 @@ import { getAuthToken } from '../utils/authFetch';
 const ACAO_META = {
   LOGIN_SUCESSO: { label: 'Login', bg: 'rgba(46, 196, 182, 0.16)', color: '#2ec4b6', border: 'rgba(46, 196, 182, 0.4)' },
   LOGIN_FALHA: { label: 'Falha Login', bg: 'rgba(249, 115, 22, 0.18)', color: '#fb923c', border: 'rgba(249, 115, 22, 0.45)' },
+  LOGIN_BLOQUEADO: { label: 'Bloqueio Força Bruta', bg: 'rgba(220, 38, 38, 0.25)', color: '#fca5a5', border: 'rgba(239, 68, 68, 0.65)' },
   LOGOUT: { label: 'Logout', bg: 'rgba(148, 163, 184, 0.16)', color: '#cbd5e1', border: 'rgba(148, 163, 184, 0.35)' },
   ALTERAR_SENHA: { label: 'Alterar Senha', bg: 'rgba(168, 85, 247, 0.16)', color: '#c084fc', border: 'rgba(168, 85, 247, 0.4)' },
   CADASTRO: { label: 'Cadastro', bg: 'rgba(34, 197, 94, 0.16)', color: '#4ade80', border: 'rgba(34, 197, 94, 0.4)' },
@@ -255,6 +256,7 @@ export default function AdminLogsTab() {
             <option value="TODAS">Todas as Ações</option>
             <option value="LOGIN_SUCESSO">Login (Sucesso)</option>
             <option value="LOGIN_FALHA">Falha de Login</option>
+            <option value="LOGIN_BLOQUEADO">Bloqueio Força Bruta</option>
             <option value="LOGOUT">Logout</option>
             <option value="CADASTRO">Cadastro</option>
             <option value="EDICAO">Edição</option>

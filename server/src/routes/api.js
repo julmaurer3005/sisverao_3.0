@@ -18,6 +18,19 @@ const {
   requireAdmin
 } = require('../services/authService');
 const { recordAuditLog, auditFallbackMiddleware } = require('../services/auditService');
+const {
+  createRateLimiter,
+  checkLoginLockout,
+  validateStrongPassword,
+  validateGoogleSheetsUrl
+} = require('../services/securityService');
+
+const loginRateLimiter = createRateLimiter({
+  windowMs: 60_000,
+  max: 20,
+  keyPrefix: 'auth-login',
+  message: 'Muitas tentativas de login em sequência. Aguarde 1 minuto e tente novamente.'
+});
 
 const getTodayDateIso = () => {
   const now = new Date();
@@ -37,14 +50,30 @@ router.get('/status', async (req, res) => {
   }
 });
 
-// --- 1B. AUTENTICAÇÃO (LOGIN PÚBLICO) ---
-router.post('/auth/login', async (req, res) => {
+// --- 1B. AUTENTICAÇÃO (LOGIN PÚBLICO COM PROTEÇÃO ANTI-FORÇA BRUTA) ---
+router.post('/auth/login', loginRateLimiter, async (req, res) => {
   try {
     const loginRaw = String(req.body?.login || req.body?.email || '').trim();
     const senha = String(req.body?.senha || '');
 
     if (!loginRaw || !senha) {
       return res.status(400).json({ error: 'Informe o e-mail (ou ID funcional) e a senha.' });
+    }
+
+    // Bloqueio persistente por conta (5 falhas/15min) e por IP (15 falhas/15min)
+    const lockout = await checkLoginLockout(req, loginRaw);
+    if (lockout.locked) {
+      await recordAuditLog({
+        req,
+        res,
+        loginTentado: loginRaw,
+        acao: 'LOGIN_BLOQUEADO',
+        entidade: 'AUTENTICACAO',
+        descricao: `Acesso bloqueado por força bruta (${lockout.reason === 'ip' ? 'IP' : 'conta'} · ${lockout.attempts} falhas recentes) para "${loginRaw}".`,
+        statusHttp: 429
+      });
+      res.setHeader('Retry-After', String(lockout.retryAfterSeconds));
+      return res.status(429).json({ error: lockout.message, retry_after_seconds: lockout.retryAfterSeconds });
     }
 
     const userRow = await queryGet(
@@ -123,8 +152,12 @@ router.put('/auth/alterar-senha', async (req, res) => {
     const senhaAtual = String(req.body?.senha_atual || '');
     const novaSenha = String(req.body?.nova_senha || '');
 
-    if (!senhaAtual || novaSenha.length < 6) {
-      return res.status(400).json({ error: 'Informe a senha atual e uma nova senha com pelo menos 6 caracteres.' });
+    if (!senhaAtual) {
+      return res.status(400).json({ error: 'Informe a senha atual.' });
+    }
+    const pwdCheck = validateStrongPassword(novaSenha);
+    if (!pwdCheck.valid) {
+      return res.status(400).json({ error: pwdCheck.error });
     }
 
     const userRow = await queryGet('SELECT * FROM usuarios WHERE id = ?', req.user.id);
@@ -184,8 +217,9 @@ router.post('/admin/usuarios', requireAdmin, async (req, res) => {
     if (!['ADMIN', 'USUARIO'].includes(perfil)) {
       return res.status(400).json({ error: 'Perfil inválido. Utilize ADMIN ou USUARIO.' });
     }
-    if (senha.length < 6) {
-      return res.status(400).json({ error: 'A senha inicial deve ter pelo menos 6 caracteres.' });
+    const pwdCheck = validateStrongPassword(senha);
+    if (!pwdCheck.valid) {
+      return res.status(400).json({ error: pwdCheck.error });
     }
 
     const dup = await queryGet(
@@ -246,8 +280,11 @@ router.put('/admin/usuarios/:id', requireAdmin, async (req, res) => {
     if (!['ADMIN', 'USUARIO'].includes(perfil)) {
       return res.status(400).json({ error: 'Perfil inválido. Utilize ADMIN ou USUARIO.' });
     }
-    if (novaSenha && novaSenha.length < 6) {
-      return res.status(400).json({ error: 'A nova senha deve ter pelo menos 6 caracteres.' });
+    if (novaSenha) {
+      const pwdCheck = validateStrongPassword(novaSenha);
+      if (!pwdCheck.valid) {
+        return res.status(400).json({ error: pwdCheck.error });
+      }
     }
 
     // Impede remover ou desativar o último ADMIN ativo
@@ -1877,7 +1914,11 @@ function parseIntSafe(v) {
 }
 
 async function syncEfetivoFromSheetsUrl(sheetsUrl) {
-  const csvUrl = normalizeSheetsCsvUrl(sheetsUrl);
+  const urlCheck = validateGoogleSheetsUrl(sheetsUrl);
+  if (!urlCheck.valid || !urlCheck.url) {
+    throw new Error(urlCheck.error || 'URL da planilha inválida.');
+  }
+  const csvUrl = normalizeSheetsCsvUrl(urlCheck.url);
   if (!csvUrl) return null;
   const resp = await fetch(csvUrl, { redirect: 'follow' });
   if (!resp.ok) throw new Error(`HTTP ${resp.status} ao consultar planilha de efetivo`);
@@ -2046,7 +2087,12 @@ router.get('/painel-tv', async (req, res) => {
 router.put('/painel-tv/efetivo', async (req, res) => {
   try {
     const existing = await queryGet('SELECT * FROM painel_tv_efetivo WHERE id = 1');
-    const sheets_url = req.body?.sheets_url !== undefined ? String(req.body.sheets_url || '').trim() : (existing?.sheets_url || '');
+    const rawSheetsUrl = req.body?.sheets_url !== undefined ? String(req.body.sheets_url || '').trim() : (existing?.sheets_url || '');
+    const urlCheck = validateGoogleSheetsUrl(rawSheetsUrl);
+    if (!urlCheck.valid) {
+      return res.status(400).json({ error: urlCheck.error });
+    }
+    const sheets_url = urlCheck.url;
     const efetivo_gv_dia = req.body?.gv_dia !== undefined ? parseIntSafe(req.body.gv_dia) : Number(existing?.efetivo_gv_dia || 0);
     const efetivo_gv_disponivel_pct = req.body?.gv_disponivel_pct !== undefined
       ? String(req.body.gv_disponivel_pct || '0,00%').trim()

@@ -89,12 +89,12 @@ export default function AdminUsuariosTab({ currentUser }) {
       setFormError('Preencha Nome, ID Funcional, Nome de Guerra e E-mail.');
       return;
     }
-    if (!form.id && form.senha.length < 6) {
-      setFormError('A senha inicial deve ter no mínimo 6 caracteres.');
+    if (!form.id && (form.senha.length < 8 || !/[A-Za-z]/.test(form.senha) || !/\d/.test(form.senha))) {
+      setFormError('A senha inicial deve ter no mínimo 8 caracteres, contendo letras e números.');
       return;
     }
-    if (form.id && form.senha && form.senha.length < 6) {
-      setFormError('A nova senha deve ter no mínimo 6 caracteres.');
+    if (form.id && form.senha && (form.senha.length < 8 || !/[A-Za-z]/.test(form.senha) || !/\d/.test(form.senha))) {
+      setFormError('A nova senha deve ter no mínimo 8 caracteres, contendo letras e números.');
       return;
     }
 
@@ -533,7 +533,7 @@ export default function AdminUsuariosTab({ currentUser }) {
                     type="password"
                     value={form.senha}
                     onChange={(e) => setForm({ ...form, senha: e.target.value })}
-                    placeholder={form.id ? 'Deixe em branco para manter' : 'Mínimo 6 caracteres'}
+                    placeholder={form.id ? 'Deixe em branco para manter' : 'Mín. 8 chars (letras + números)'}
                     required={!form.id}
                     style={{ width: '100%', padding: '0.6rem 0.75rem', borderRadius: '8px', border: '1px solid rgba(255,255,255,0.14)', background: '#080d1a', color: '#f8fafc', fontSize: '0.88rem' }}
                   />
