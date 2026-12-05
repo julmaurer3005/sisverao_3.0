@@ -17,6 +17,7 @@ const {
   requireAuth,
   requireAdmin
 } = require('../services/authService');
+const { recordAuditLog, auditFallbackMiddleware } = require('../services/auditService');
 
 const getTodayDateIso = () => {
   const now = new Date();
@@ -52,15 +53,44 @@ router.post('/auth/login', async (req, res) => {
     );
 
     if (!userRow || !verifyPassword(senha, userRow.senha_hash)) {
+      await recordAuditLog({
+        req,
+        res,
+        user: userRow ? sanitizeUser(userRow) : null,
+        loginTentado: loginRaw,
+        acao: 'LOGIN_FALHA',
+        entidade: 'AUTENTICACAO',
+        descricao: `Tentativa de login falhou para "${loginRaw}" (credenciais inválidas).`,
+        statusHttp: 401
+      });
       return res.status(401).json({ error: 'Credenciais inválidas. Verifique seu e-mail/ID funcional e senha.' });
     }
 
     if (Number(userRow.ativo) !== 1) {
+      await recordAuditLog({
+        req,
+        res,
+        user: sanitizeUser(userRow),
+        acao: 'LOGIN_FALHA',
+        entidade: 'AUTENTICACAO',
+        descricao: `Tentativa de login bloqueada para usuário inativo "${userRow.nome_guerra}" (${userRow.email}).`,
+        statusHttp: 403
+      });
       return res.status(403).json({ error: 'Usuário desativado. Contate um administrador do SISVERÃO.' });
     }
 
     const user = sanitizeUser(userRow);
     const token = signToken(user);
+    await recordAuditLog({
+      req,
+      res,
+      user,
+      acao: 'LOGIN_SUCESSO',
+      entidade: 'AUTENTICACAO',
+      entidadeId: user.id,
+      descricao: `Login realizado com sucesso por ${user.nome_guerra} (${user.perfil}).`,
+      statusHttp: 200
+    });
     res.json({ token, user });
   } catch (err) {
     res.status(500).json({ error: 'Erro ao realizar login: ' + err.message });
@@ -69,9 +99,23 @@ router.post('/auth/login', async (req, res) => {
 
 // A partir daqui, TODAS as rotas da API exigem autenticação
 router.use(requireAuth);
+router.use(auditFallbackMiddleware);
 
 router.get('/auth/me', (req, res) => {
   res.json({ user: req.user });
+});
+
+router.post('/auth/logout', async (req, res) => {
+  await recordAuditLog({
+    req,
+    res,
+    acao: 'LOGOUT',
+    entidade: 'AUTENTICACAO',
+    entidadeId: req.user?.id,
+    descricao: `Logout realizado por ${req.user?.nome_guerra || req.user?.email}.`,
+    statusHttp: 200
+  });
+  res.json({ success: true });
 });
 
 router.put('/auth/alterar-senha', async (req, res) => {
@@ -93,6 +137,16 @@ router.put('/auth/alterar-senha', async (req, res) => {
       'UPDATE usuarios SET senha_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
       novoHash, req.user.id
     );
+
+    await recordAuditLog({
+      req,
+      res,
+      acao: 'ALTERAR_SENHA',
+      entidade: 'USUARIO',
+      entidadeId: req.user.id,
+      descricao: `Usuário ${req.user.nome_guerra} alterou a própria senha.`,
+      statusHttp: 200
+    });
 
     res.json({ success: true, message: 'Senha alterada com sucesso.' });
   } catch (err) {
@@ -153,7 +207,18 @@ router.post('/admin/usuarios', requireAdmin, async (req, res) => {
     );
 
     const created = await queryGet('SELECT * FROM usuarios WHERE LOWER(email) = LOWER(?) LIMIT 1', email);
-    res.status(201).json(sanitizeUser(created));
+    const createdSafe = sanitizeUser(created);
+    await recordAuditLog({
+      req,
+      res,
+      acao: 'CADASTRO',
+      entidade: 'USUARIO',
+      entidadeId: createdSafe.id,
+      descricao: `Cadastrou usuário ${createdSafe.nome_guerra} (${createdSafe.perfil} · ID Func: ${createdSafe.id_funcional}).`,
+      dadosNovos: createdSafe,
+      statusHttp: 201
+    });
+    res.status(201).json(createdSafe);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -225,7 +290,19 @@ router.put('/admin/usuarios/:id', requireAdmin, async (req, res) => {
     }
 
     const updated = await queryGet('SELECT * FROM usuarios WHERE id = ?', id);
-    res.json(sanitizeUser(updated));
+    const updatedSafe = sanitizeUser(updated);
+    await recordAuditLog({
+      req,
+      res,
+      acao: 'EDICAO',
+      entidade: 'USUARIO',
+      entidadeId: id,
+      descricao: `Editou usuário ${updatedSafe.nome_guerra} (${updatedSafe.perfil})${novaSenha ? ' [senha redefinida]' : ''}.`,
+      dadosAnteriores: sanitizeUser(existing),
+      dadosNovos: updatedSafe,
+      statusHttp: 200
+    });
+    res.json(updatedSafe);
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -254,6 +331,16 @@ router.delete('/admin/usuarios/:id', requireAdmin, async (req, res) => {
     }
 
     await execRun('DELETE FROM usuarios WHERE id = ?', id);
+    await recordAuditLog({
+      req,
+      res,
+      acao: 'EXCLUSAO',
+      entidade: 'USUARIO',
+      entidadeId: id,
+      descricao: `Excluiu usuário ${existing.nome_guerra} (${existing.email} · ID Func: ${existing.id_funcional}).`,
+      dadosAnteriores: sanitizeUser(existing),
+      statusHttp: 200
+    });
     res.json({ success: true, id });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1257,6 +1344,18 @@ router.post('/salvamentos', async (req, res) => {
       }
     }
 
+    const createdSalv = await queryGet('SELECT * FROM salvamentos WHERE id = ?', salvamentoId);
+    await recordAuditLog({
+      req,
+      res,
+      acao: 'CADASTRO',
+      entidade: 'SALVAMENTO',
+      entidadeId: salvamentoId,
+      descricao: `Cadastrou salvamento #${createdSalv?.num_ocorrencia || salvamentoId} (${data.data_ocorrencia || ''} · Guarita ${data.codigo_guarita || '-'}).`,
+      dadosNovos: { ...(createdSalv || data), guarda_vidas: data.guarda_vidas || [] },
+      statusHttp: 200
+    });
+
     res.json({ success: true, salvamento_id: salvamentoId });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1422,6 +1521,19 @@ router.put('/salvamentos/:id', async (req, res) => {
       }
     });
 
+    const updatedSalv = await queryGet('SELECT * FROM salvamentos WHERE id = ?', id);
+    await recordAuditLog({
+      req,
+      res,
+      acao: 'EDICAO',
+      entidade: 'SALVAMENTO',
+      entidadeId: id,
+      descricao: `Editou salvamento #${updatedSalv?.num_ocorrencia || existing.num_ocorrencia} (ID ${id} · Guarita ${updatedSalv?.codigo_guarita || '-'}).`,
+      dadosAnteriores: existing,
+      dadosNovos: updatedSalv,
+      statusHttp: 200
+    });
+
     res.json({ success: true, id });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1431,14 +1543,26 @@ router.put('/salvamentos/:id', async (req, res) => {
 router.delete('/salvamentos/:id', async (req, res) => {
   try {
     const id = parseInt(req.params.id, 10);
-    const existing = await queryGet('SELECT id, num_ocorrencia FROM salvamentos WHERE id = ?', id);
+    const existing = await queryGet('SELECT * FROM salvamentos WHERE id = ?', id);
     if (!existing) {
       return res.status(404).json({ error: 'Registro de salvamento não encontrado.' });
     }
+    const existingGvs = await queryAll('SELECT id_funcional, nome, posto FROM salvamento_guarda_vidas WHERE salvamento_id = ?', id);
 
     await withTransaction(async (tx) => {
       await tx.execRun('DELETE FROM salvamento_guarda_vidas WHERE salvamento_id = ?', id);
       await tx.execRun('DELETE FROM salvamentos WHERE id = ?', id);
+    });
+
+    await recordAuditLog({
+      req,
+      res,
+      acao: 'EXCLUSAO',
+      entidade: 'SALVAMENTO',
+      entidadeId: id,
+      descricao: `Excluiu salvamento #${existing.num_ocorrencia} (${existing.data_ocorrencia} · Guarita ${existing.codigo_guarita}).`,
+      dadosAnteriores: { ...existing, guarda_vidas: existingGvs },
+      statusHttp: 200
     });
 
     res.json({ success: true, deleted_id: id, num_ocorrencia: existing.num_ocorrencia });
@@ -1620,6 +1744,17 @@ router.post('/relatorio-geral/colar', async (req, res) => {
         );
         inseridos++;
       }
+    });
+
+    await recordAuditLog({
+      req,
+      res,
+      acao: 'IMPORTACAO',
+      entidade: 'RELATORIO_DIARIO',
+      entidadeId: parsed.data_referencia,
+      descricao: `Importou Relatório Geral (COLAR AQUI) para ${parsed.data_referencia} (${inseridos} balneários atualizados).`,
+      dadosNovos: { data_referencia: parsed.data_referencia, registros_atualizados: inseridos },
+      statusHttp: 200
     });
 
     res.json({
@@ -1938,6 +2073,17 @@ router.put('/painel-tv/efetivo', async (req, res) => {
     }
 
     const updated = await queryGet('SELECT * FROM painel_tv_efetivo WHERE id = 1');
+    await recordAuditLog({
+      req,
+      res,
+      acao: 'EDICAO',
+      entidade: 'PAINEL_TV',
+      entidadeId: '1',
+      descricao: `Atualizou dados de efetivo do Painel TV (Embarcado: ${updated?.efetivo_total_embarcado ?? 0}, GV Dia: ${updated?.efetivo_gv_dia ?? 0}).`,
+      dadosAnteriores: existing || null,
+      dadosNovos: updated,
+      statusHttp: 200
+    });
     res.json({ success: true, efetivo: updated });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -2071,6 +2217,152 @@ router.get('/boletim-turno', async (req, res) => {
     });
   } catch (err) {
     res.status(500).json({ error: 'Erro ao carregar Boletim de Turno: ' + err.message });
+  }
+});
+
+// --- 12. AUDITORIA E LOGS DO SISTEMA (EXCLUSIVO ADMIN) ---
+function buildAuditWhere(queryObj = {}) {
+  const clauses = [];
+  const params = [];
+
+  if (queryObj.acao && queryObj.acao !== 'TODAS') {
+    clauses.push('acao = ?');
+    params.push(String(queryObj.acao).trim().toUpperCase());
+  }
+  if (queryObj.entidade && queryObj.entidade !== 'TODAS') {
+    clauses.push('entidade = ?');
+    params.push(String(queryObj.entidade).trim().toUpperCase());
+  }
+  if (queryObj.usuario_id) {
+    clauses.push('usuario_id = ?');
+    params.push(Number(queryObj.usuario_id));
+  }
+  if (queryObj.data_inicio) {
+    clauses.push('substr(created_at, 1, 10) >= ?');
+    params.push(String(queryObj.data_inicio).trim());
+  }
+  if (queryObj.data_fim) {
+    clauses.push('substr(created_at, 1, 10) <= ?');
+    params.push(String(queryObj.data_fim).trim());
+  }
+  if (queryObj.q && String(queryObj.q).trim()) {
+    const like = `%${String(queryObj.q).trim().toLowerCase()}%`;
+    clauses.push(`(
+      LOWER(COALESCE(usuario_nome, '')) LIKE ? OR
+      LOWER(COALESCE(usuario_nome_guerra, '')) LIKE ? OR
+      LOWER(COALESCE(usuario_id_funcional, '')) LIKE ? OR
+      LOWER(COALESCE(usuario_email, '')) LIKE ? OR
+      LOWER(COALESCE(descricao, '')) LIKE ? OR
+      LOWER(COALESCE(ip, '')) LIKE ? OR
+      LOWER(COALESCE(rota, '')) LIKE ?
+    )`);
+    params.push(like, like, like, like, like, like, like);
+  }
+
+  return {
+    whereSql: clauses.length > 0 ? `WHERE ${clauses.join(' AND ')}` : '',
+    params
+  };
+}
+
+router.get('/admin/logs', requireAdmin, async (req, res) => {
+  try {
+    const page = Math.max(1, parseInt(req.query.page, 10) || 1);
+    const limit = Math.min(200, Math.max(10, parseInt(req.query.limit, 10) || 50));
+    const offset = (page - 1) * limit;
+
+    const { whereSql, params } = buildAuditWhere(req.query);
+
+    const countRow = await queryGet(`SELECT COUNT(*) AS total FROM audit_logs ${whereSql}`, ...params);
+    const total = Number(countRow?.total || 0);
+
+    const rows = await queryAll(
+      `SELECT * FROM audit_logs ${whereSql} ORDER BY id DESC LIMIT ? OFFSET ?`,
+      ...params, limit, offset
+    );
+
+    const resumoRow = await queryGet(
+      `SELECT
+        COUNT(*) AS total,
+        SUM(CASE WHEN acao = 'LOGIN_SUCESSO' THEN 1 ELSE 0 END) AS logins_sucesso,
+        SUM(CASE WHEN acao = 'LOGIN_FALHA' THEN 1 ELSE 0 END) AS logins_falha,
+        SUM(CASE WHEN acao IN ('CADASTRO', 'IMPORTACAO') THEN 1 ELSE 0 END) AS cadastros,
+        SUM(CASE WHEN acao IN ('EDICAO', 'ALTERAR_SENHA') THEN 1 ELSE 0 END) AS edicoes,
+        SUM(CASE WHEN acao = 'EXCLUSAO' THEN 1 ELSE 0 END) AS exclusoes
+       FROM audit_logs ${whereSql}`,
+      ...params
+    );
+
+    const parseJsonSafe = (str) => {
+      if (!str) return null;
+      try { return JSON.parse(str); } catch { return str; }
+    };
+
+    const logs = rows.map((r) => ({
+      ...r,
+      id: Number(r.id),
+      usuario_id: r.usuario_id !== null && r.usuario_id !== undefined ? Number(r.usuario_id) : null,
+      status_http: Number(r.status_http || 200),
+      dados_anteriores: parseJsonSafe(r.dados_anteriores),
+      dados_novos: parseJsonSafe(r.dados_novos)
+    }));
+
+    res.json({
+      logs,
+      total,
+      page,
+      limit,
+      totalPages: Math.max(1, Math.ceil(total / limit)),
+      resumo: {
+        total: Number(resumoRow?.total || 0),
+        logins_sucesso: Number(resumoRow?.logins_sucesso || 0),
+        logins_falha: Number(resumoRow?.logins_falha || 0),
+        cadastros: Number(resumoRow?.cadastros || 0),
+        edicoes: Number(resumoRow?.edicoes || 0),
+        exclusoes: Number(resumoRow?.exclusoes || 0)
+      }
+    });
+  } catch (err) {
+    res.status(500).json({ error: 'Erro ao consultar logs de auditoria: ' + err.message });
+  }
+});
+
+router.get('/admin/logs/export-csv', requireAdmin, async (req, res) => {
+  try {
+    const { whereSql, params } = buildAuditWhere(req.query);
+    const rows = await queryAll(
+      `SELECT id, created_at, acao, entidade, entidade_id, usuario_nome_guerra, usuario_nome,
+              usuario_id_funcional, usuario_email, usuario_perfil, descricao, metodo_http, rota, status_http, ip
+       FROM audit_logs ${whereSql}
+       ORDER BY id DESC
+       LIMIT 5000`,
+      ...params
+    );
+
+    const esc = (v) => {
+      const s = String(v ?? '').replace(/"/g, '""');
+      return `"${s}"`;
+    };
+
+    const header = [
+      'ID', 'Data/Hora (UTC)', 'Ação', 'Entidade', 'ID Registro',
+      'Nome de Guerra', 'Nome Completo', 'ID Funcional', 'E-mail', 'Perfil',
+      'Descrição', 'Método', 'Rota', 'Status HTTP', 'IP'
+    ].map(esc).join(';');
+
+    const lines = rows.map((r) => [
+      r.id, r.created_at, r.acao, r.entidade, r.entidade_id,
+      r.usuario_nome_guerra, r.usuario_nome, r.usuario_id_funcional, r.usuario_email, r.usuario_perfil,
+      r.descricao, r.metodo_http, r.rota, r.status_http, r.ip
+    ].map(esc).join(';'));
+
+    const csv = '\uFEFF' + [header, ...lines].join('\r\n');
+    const filename = `sisverao_auditoria_${getTodayDateIso()}.csv`;
+    res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+    res.setHeader('Content-Disposition', `attachment; filename="${filename}"`);
+    res.send(csv);
+  } catch (err) {
+    res.status(500).json({ error: 'Erro ao exportar CSV de auditoria: ' + err.message });
   }
 });
 

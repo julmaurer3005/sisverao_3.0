@@ -2,7 +2,16 @@
 
 > Documentação viva de descobertas técnicas. Atualizada automaticamente.
 > **Stack**: Node.js + Express (Backend) · SQLite local (migração direta para PostgreSQL) · React + Vite (Frontend)
-> **Última atualização**: 2026-12-02
+> **Última atualização**: 2026-12-05
+
+## ✅ FEATURE — Sistema Completo de Logs de Acesso e Auditoria (Exclusivo ADMIN) — 2026-12-05
+> **Validado end-to-end contra Supabase PostgreSQL + build Vite:**
+- **Banco (`server/src/db/schema.js`):** tabela `audit_logs` com snapshot completo do usuário (`usuario_id`, `usuario_nome`, `usuario_nome_guerra`, `usuario_id_funcional`, `usuario_email`, `usuario_perfil`), ação (`LOGIN_SUCESSO`, `LOGIN_FALHA`, `LOGOUT`, `ALTERAR_SENHA`, `CADASTRO`, `EDICAO`, `EXCLUSAO`, `IMPORTACAO`), entidade/ID, `dados_anteriores` e `dados_novos` em JSON sanitizado (senhas/tokens ocultos), `ip`, `user_agent`, rota e status HTTP.
+- **Serviço + Middleware (`server/src/services/auditService.js` + `server/src/routes/api.js`):** registro explícito com diff Antes/Depois nas operações críticas (Login, Logout, Usuários, Salvamentos, Relatório Geral, Painel TV) + `auditFallbackMiddleware` garantindo captura automática de qualquer outra mutação `POST/PUT/PATCH/DELETE`.
+- **Rotas exclusivas ADMIN:** `GET /api/admin/logs` (paginado, filtros por ação, módulo, busca livre e período + KPIs) e `GET /api/admin/logs/export-csv` (exportação CSV UTF-8 BOM para Excel).
+- **Frontend (`client/src/components/AdminLogsTab.jsx` + `App.jsx`):** nova aba **Logs & Auditoria** visível apenas para `ADMIN`, com KPIs, filtros combinados, tabela paginada, exportação CSV e modal de detalhes com comparação **Antes × Depois**.
+
+---
 
 ## ✅ FEATURE — Sistema de Login + Administração de Usuários (ADMIN / USUÁRIO) — 2026-12-02
 > **Validado end-to-end contra Supabase PostgreSQL + build Vite:**

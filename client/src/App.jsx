@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { LayoutDashboard, Sparkles, Database, BarChart3, Shield, Flame, Settings, Clock, FileText, Tv, Pause, Play, SkipForward, X, HardDriveDownload, Smartphone, Users, LogOut, Monitor } from 'lucide-react';
+import { LayoutDashboard, Sparkles, Database, BarChart3, Shield, Flame, Settings, Clock, FileText, Tv, Pause, Play, SkipForward, X, HardDriveDownload, Smartphone, Users, LogOut, Monitor, History } from 'lucide-react';
 import PreliminarTab from './components/PreliminarTab';
 import ResumoDiarioTab from './components/ResumoDiarioTab';
 import PainelTvTab from './components/PainelTvTab';
@@ -10,6 +10,7 @@ import AnalyticsDashboardTab from './components/AnalyticsDashboardTab';
 import ConfigOperacaoModal from './components/ConfigOperacaoModal';
 import LoginPage from './components/LoginPage';
 import AdminUsuariosTab from './components/AdminUsuariosTab';
+import AdminLogsTab from './components/AdminLogsTab';
 import { getAuthToken, clearAuthToken } from './utils/authFetch';
 
 const getTodayIso = () => {
@@ -76,6 +77,7 @@ export default function App() {
   }, []);
 
   const handleLogout = () => {
+    fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
     clearAuthToken();
     setCurrentUser(null);
     setActiveTab('resumo_diario');
@@ -440,6 +442,16 @@ export default function App() {
             Admin de Usuários
           </button>
         )}
+
+        {isAdmin && (
+          <button
+            className={`nav-tab-btn ${activeTab === 'admin_logs' ? 'active' : ''}`}
+            onClick={() => setActiveTab('admin_logs')}
+          >
+            <History size={18} />
+            Logs &amp; Auditoria
+          </button>
+        )}
       </nav>
 
       {/* Conteúdo Principal */}
@@ -558,6 +570,10 @@ export default function App() {
 
         {activeTab === 'admin_usuarios' && isAdmin && (
           <AdminUsuariosTab currentUser={currentUser} />
+        )}
+
+        {activeTab === 'admin_logs' && isAdmin && (
+          <AdminLogsTab />
         )}
       </main>
 

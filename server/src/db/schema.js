@@ -210,7 +210,34 @@ const POSTGRES_SCHEMA_SQL = `
     updated_at TEXT DEFAULT CURRENT_TIMESTAMP
   );
 
+  -- 14. Logs de Auditoria (Acessos, Cadastros, Edições e Exclusões)
+  CREATE TABLE IF NOT EXISTS audit_logs (
+    id SERIAL PRIMARY KEY,
+    usuario_id INTEGER,
+    usuario_nome TEXT,
+    usuario_nome_guerra TEXT,
+    usuario_id_funcional TEXT,
+    usuario_email TEXT,
+    usuario_perfil TEXT,
+    acao TEXT NOT NULL,
+    entidade TEXT NOT NULL,
+    entidade_id TEXT,
+    descricao TEXT NOT NULL,
+    dados_anteriores TEXT,
+    dados_novos TEXT,
+    metodo_http TEXT,
+    rota TEXT,
+    ip TEXT,
+    user_agent TEXT,
+    status_http INTEGER DEFAULT 200,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+  );
+
   -- Índices
+  CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at);
+  CREATE INDEX IF NOT EXISTS idx_audit_logs_acao ON audit_logs(acao);
+  CREATE INDEX IF NOT EXISTS idx_audit_logs_entidade ON audit_logs(entidade);
+  CREATE INDEX IF NOT EXISTS idx_audit_logs_usuario ON audit_logs(usuario_id);
   CREATE INDEX IF NOT EXISTS idx_salvamentos_data ON salvamentos(operacao_id, data_ocorrencia);
   CREATE INDEX IF NOT EXISTS idx_salvamentos_temporada ON salvamentos(operacao_id, temporada);
   CREATE INDEX IF NOT EXISTS idx_salvamentos_balneario ON salvamentos(balneario_id);
@@ -417,6 +444,33 @@ const SQLITE_SCHEMA_SQL = `
     guarda_vidas_gvct INTEGER DEFAULT 0,
     updated_at TEXT DEFAULT CURRENT_TIMESTAMP
   );
+
+  CREATE TABLE IF NOT EXISTS audit_logs (
+    id INTEGER PRIMARY KEY AUTOINCREMENT,
+    usuario_id INTEGER,
+    usuario_nome TEXT,
+    usuario_nome_guerra TEXT,
+    usuario_id_funcional TEXT,
+    usuario_email TEXT,
+    usuario_perfil TEXT,
+    acao TEXT NOT NULL,
+    entidade TEXT NOT NULL,
+    entidade_id TEXT,
+    descricao TEXT NOT NULL,
+    dados_anteriores TEXT,
+    dados_novos TEXT,
+    metodo_http TEXT,
+    rota TEXT,
+    ip TEXT,
+    user_agent TEXT,
+    status_http INTEGER DEFAULT 200,
+    created_at TEXT DEFAULT CURRENT_TIMESTAMP
+  );
+
+  CREATE INDEX IF NOT EXISTS idx_audit_logs_created ON audit_logs(created_at);
+  CREATE INDEX IF NOT EXISTS idx_audit_logs_acao ON audit_logs(acao);
+  CREATE INDEX IF NOT EXISTS idx_audit_logs_entidade ON audit_logs(entidade);
+  CREATE INDEX IF NOT EXISTS idx_audit_logs_usuario ON audit_logs(usuario_id);
 
   CREATE INDEX IF NOT EXISTS idx_salvamentos_data ON salvamentos(operacao_id, data_ocorrencia);
   CREATE INDEX IF NOT EXISTS idx_salvamentos_temporada ON salvamentos(operacao_id, temporada);
