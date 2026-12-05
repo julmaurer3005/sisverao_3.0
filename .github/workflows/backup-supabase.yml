@@ -1,0 +1,39 @@
+name: Backup Diário Supabase (SISVERÃO)
+
+on:
+  schedule:
+    # Todos os dias às 06:00 UTC (03:00 da madrugada no horário de Brasília)
+    - cron: '0 6 * * *'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup-supabase:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Checkout do repositório
+        uses: actions/checkout@v4
+
+      - name: Configurar Node.js 22
+        uses: actions/setup-node@v4
+        with:
+          node-version: '22'
+          cache: 'npm'
+
+      - name: Instalar dependências do backend
+        run: npm ci
+
+      - name: Exportar snapshot completo do Supabase (.json.gz)
+        env:
+          DATABASE_URL: ${{ secrets.DATABASE_URL }}
+        run: node scripts/exportar_backup_supabase.js
+
+      - name: Salvar backup como Artefato Privado (retenção 30 dias)
+        uses: actions/upload-artifact@v4
+        with:
+          name: sisverao-supabase-backup-${{ github.run_number }}
+          path: backups/*.json.gz
+          retention-days: 30
+          if-no-files-found: error

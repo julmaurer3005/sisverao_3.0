@@ -1,5 +1,5 @@
 import React, { useState, useEffect, useRef } from 'react';
-import { LayoutDashboard, Sparkles, Database, BarChart3, Shield, Flame, Settings, Clock, FileText, Tv, Pause, Play, SkipForward, X, HardDriveDownload, Smartphone, Users, LogOut, Monitor, History } from 'lucide-react';
+import { LayoutDashboard, Sparkles, Database, BarChart3, Shield, Flame, Settings, Clock, FileText, Tv, Pause, Play, SkipForward, X, HardDriveDownload, Smartphone, Users, LogOut, Monitor, History, KeyRound } from 'lucide-react';
 import PreliminarTab from './components/PreliminarTab';
 import ResumoDiarioTab from './components/ResumoDiarioTab';
 import PainelTvTab from './components/PainelTvTab';
@@ -11,7 +11,8 @@ import ConfigOperacaoModal from './components/ConfigOperacaoModal';
 import LoginPage from './components/LoginPage';
 import AdminUsuariosTab from './components/AdminUsuariosTab';
 import AdminLogsTab from './components/AdminLogsTab';
-import { getAuthToken, clearAuthToken } from './utils/authFetch';
+import AlterarSenhaModal from './components/AlterarSenhaModal';
+import { getAuthToken, setAuthToken, clearAuthToken } from './utils/authFetch';
 
 const getTodayIso = () => {
   const d = new Date();
@@ -45,6 +46,7 @@ export default function App() {
   const [fraseBuenas, setFraseBuenas] = useState('');
   const [operacaoAtiva, setOperacaoAtiva] = useState(null);
   const [isConfigOpen, setIsConfigOpen] = useState(false);
+  const [isSenhaModalOpen, setIsSenhaModalOpen] = useState(false);
   const [refreshTrigger, setRefreshTrigger] = useState(0);
 
   // Validação de sessão salva no carregamento + listener de 401
@@ -59,8 +61,12 @@ export default function App() {
           return r.json();
         })
         .then((d) => {
-          if (d && d.user) setCurrentUser(d.user);
-          else clearAuthToken();
+          if (d && d.user) {
+            if (d.refreshed_token) setAuthToken(d.refreshed_token);
+            setCurrentUser(d.user);
+          } else {
+            clearAuthToken();
+          }
         })
         .catch(() => {
           clearAuthToken();
@@ -341,7 +347,26 @@ export default function App() {
               border: '1px solid rgba(255, 255, 255, 0.1)',
               fontSize: '0.78rem'
             }}>
-              <span style={{ fontWeight: 700, color: '#f8fafc' }}>{currentUser.nome_guerra}</span>
+              <button
+                type="button"
+                onClick={() => setIsSenhaModalOpen(true)}
+                title="Minha Conta — Alterar senha"
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '0.35rem',
+                  background: 'transparent',
+                  border: 'none',
+                  color: '#f8fafc',
+                  fontWeight: 700,
+                  cursor: 'pointer',
+                  padding: '0.1rem 0.2rem',
+                  fontSize: '0.78rem'
+                }}
+              >
+                <KeyRound size={13} color="var(--cbm-yellow)" />
+                <span>{currentUser.nome_guerra}</span>
+              </button>
               <span style={{
                 fontSize: '0.68rem',
                 fontWeight: 700,
@@ -582,6 +607,19 @@ export default function App() {
         isOpen={isConfigOpen}
         onClose={() => setIsConfigOpen(false)}
         onSaved={handleOperacaoSaved}
+      />
+
+      {/* Modal Minha Conta / Troca Obrigatória de Senha no 1º Login */}
+      <AlterarSenhaModal
+        isOpen={isSenhaModalOpen}
+        obrigatorio={Number(currentUser?.trocar_senha) === 1}
+        currentUser={currentUser}
+        onClose={() => setIsSenhaModalOpen(false)}
+        onSuccess={(updatedUser) => {
+          setCurrentUser(updatedUser);
+          setIsSenhaModalOpen(false);
+        }}
+        onLogout={handleLogout}
       />
 
       {/* Barra Flutuante do Modo Sala de Situação (TV) */}

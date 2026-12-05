@@ -4,6 +4,15 @@
 > **Stack**: Node.js + Express (Backend) · SQLite local (migração direta para PostgreSQL) · React + Vite (Frontend)
 > **Última atualização**: 2026-12-05
 
+## ✅ FEATURE — Ciclo Operacional & Segurança Pré-Alta Temporada (AUTH_SECRET, Plantão 24h, Troca Obrigatória no 1º Login, Anti-Duplicidade e193 e Backup GitHub Actions) — 2026-12-05
+> **Validado end-to-end contra Supabase PostgreSQL + build Vite:**
+- **Sessão de Plantão (`authService.js` + `api.js` + `App.jsx`):** `AUTH_SECRET` criptográfico de 64 chars gerado no `.env`, expiração do JWT reduzida de 7 dias para **24h** com renovação silenciosa automática (`refreshed_token`) quando faltam menos de 6h.
+- **Troca Obrigatória no 1º Acesso + Minha Conta (`AlterarSenhaModal.jsx` + `schema.js`):** coluna `trocar_senha` adicionada em `usuarios` (marcada como `1` ao criar usuário ou redefinir senha pelo Admin e zerada em `PUT /api/auth/alterar-senha`), bloqueando a tela no 1º login até o militar definir a própria senha, além de clique rápido no `Nome de Guerra` no topo para troca voluntária.
+- **Anti-Duplicidade Inteligente e193 (`LancamentoRapidoTab.jsx` + `POST /api/salvamentos/verificar-duplicidade`):** detecta conflito exato de `num_ocorrencia` (bloqueando envio) e alerta visualmente sobre salvamentos similares na mesma praia/guarita em horário próximo, exigindo confirmação explícita antes de salvar.
+- **Backup Automático Diário (`scripts/exportar_backup_supabase.js` + `.github/workflows/backup-supabase.yml`):** cron diário às 03h BRT exportando as 14 tabelas do Supabase em `.json.gz` (~320 KB) como artefato privado com retenção de 30 dias.
+
+---
+
 ## ✅ SEGURANÇA — Hardening Completo (Anti-Força Bruta Persistente, Rate Limit, SSRF, CORS, Headers HTTP e Senha Forte) — 2026-12-05
 > **Validado end-to-end contra Supabase PostgreSQL + build Vite:**
 - **Anti-Força Bruta Persistente (`server/src/services/securityService.js`):** consulta `audit_logs` em janela deslizante de 15 min (funciona entre instâncias serverless da Vercel), bloqueando com `HTTP 429` + `Retry-After` + evento `LOGIN_BLOQUEADO` após **5 falhas por conta** ou **15 falhas por IP** (`[401, 401, 401, 401, 401, 429]` validado).

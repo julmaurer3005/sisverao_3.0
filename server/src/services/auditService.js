@@ -139,8 +139,8 @@ function auditFallbackMiddleware(req, res, next) {
   const isMutation = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
   const cleanPath = (req.originalUrl || req.path || '').split('?')[0];
 
-  // Ignora rotas puramente de leitura/parsing
-  if (!isMutation || cleanPath.includes('/parser/')) {
+  // Ignora rotas puramente de leitura/parsing/verificação
+  if (!isMutation || cleanPath.includes('/parser/') || cleanPath.includes('/verificar-duplicidade')) {
     return next();
   }
 

@@ -2,7 +2,12 @@ const crypto = require('crypto');
 const { queryGet, execRun } = require('../db/connection');
 
 const AUTH_SECRET = process.env.AUTH_SECRET || process.env.JWT_SECRET || 'sisverao-cbmrs-auth-secret-v1';
-const TOKEN_TTL_SECONDS = 7 * 24 * 60 * 60; // 7 dias
+const TOKEN_TTL_SECONDS = 24 * 60 * 60; // 24 horas (duração de plantão)
+const TOKEN_REFRESH_THRESHOLD_SECONDS = 6 * 60 * 60; // Renova silenciosamente quando faltar < 6h
+
+if (process.env.VERCEL && !process.env.AUTH_SECRET && !process.env.JWT_SECRET) {
+  console.warn('⚠️ AVISO DE SEGURANÇA: defina AUTH_SECRET nas Environment Variables da Vercel.');
+}
 
 function hashPassword(password) {
   const salt = crypto.randomBytes(16).toString('hex');
@@ -86,6 +91,7 @@ function sanitizeUser(row) {
     email: row.email,
     perfil: row.perfil,
     ativo: Number(row.ativo),
+    trocar_senha: Number(row.trocar_senha || 0),
     created_at: row.created_at,
     updated_at: row.updated_at
   };
@@ -137,6 +143,7 @@ async function requireAuth(req, res, next) {
     }
 
     req.user = sanitizeUser(userRow);
+    req.tokenDecoded = decoded;
     next();
   } catch (err) {
     res.status(500).json({ error: 'Erro ao validar autenticação: ' + err.message });
@@ -151,6 +158,8 @@ function requireAdmin(req, res, next) {
 }
 
 module.exports = {
+  TOKEN_TTL_SECONDS,
+  TOKEN_REFRESH_THRESHOLD_SECONDS,
   hashPassword,
   verifyPassword,
   signToken,

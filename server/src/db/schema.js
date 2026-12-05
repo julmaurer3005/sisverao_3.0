@@ -193,6 +193,7 @@ const POSTGRES_SCHEMA_SQL = `
     perfil TEXT NOT NULL DEFAULT 'USUARIO',
     senha_hash TEXT NOT NULL,
     ativo INTEGER NOT NULL DEFAULT 1,
+    trocar_senha INTEGER NOT NULL DEFAULT 0,
     created_at TEXT DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT DEFAULT CURRENT_TIMESTAMP
   );
@@ -429,6 +430,7 @@ const SQLITE_SCHEMA_SQL = `
     perfil TEXT NOT NULL DEFAULT 'USUARIO',
     senha_hash TEXT NOT NULL,
     ativo INTEGER NOT NULL DEFAULT 1,
+    trocar_senha INTEGER NOT NULL DEFAULT 0,
     created_at TEXT DEFAULT CURRENT_TIMESTAMP,
     updated_at TEXT DEFAULT CURRENT_TIMESTAMP
   );
@@ -488,6 +490,7 @@ async function initSchema() {
   if (isPostgres) {
     await execSql(POSTGRES_SCHEMA_SQL);
     await execSql('ALTER TABLE painel_tv_efetivo ADD COLUMN IF NOT EXISTS guarda_vidas_bm INTEGER DEFAULT 0;');
+    await execSql('ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS trocar_senha INTEGER NOT NULL DEFAULT 0;');
     await ensureDefaultAdmin();
     console.log('✅ Esquema PostgreSQL (Supabase) inicializado com sucesso.');
     return;
@@ -522,6 +525,11 @@ async function initSchema() {
   const painelCols = db.prepare('PRAGMA table_info(painel_tv_efetivo)').all().map(c => c.name);
   if (!painelCols.includes('guarda_vidas_bm')) {
     db.exec('ALTER TABLE painel_tv_efetivo ADD COLUMN guarda_vidas_bm INTEGER DEFAULT 0;');
+  }
+
+  const userCols = db.prepare('PRAGMA table_info(usuarios)').all().map(c => c.name);
+  if (!userCols.includes('trocar_senha')) {
+    db.exec('ALTER TABLE usuarios ADD COLUMN trocar_senha INTEGER NOT NULL DEFAULT 0;');
   }
 
   await ensureDefaultAdmin();

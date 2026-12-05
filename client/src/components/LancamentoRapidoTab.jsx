@@ -1,5 +1,5 @@
-import React, { useState } from 'react';
-import { Clipboard, CheckCircle, Plus, Save, RefreshCw, FileText, Sparkles, UserPlus, Thermometer, Wind, CloudSun } from 'lucide-react';
+import React, { useState, useEffect } from 'react';
+import { Clipboard, CheckCircle, Plus, Save, RefreshCw, FileText, Sparkles, UserPlus, Thermometer, Wind, CloudSun, AlertTriangle } from 'lucide-react';
 
 export default function LancamentoRapidoTab({ onSalvamentoSaved }) {
   const [modo, setModo] = useState('e193'); // 'e193' | 'relatorio_geral'
@@ -11,6 +11,49 @@ export default function LancamentoRapidoTab({ onSalvamentoSaved }) {
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [fetchingClima, setFetchingClima] = useState(false);
+  const [dupInfo, setDupInfo] = useState({ conflito_numero: null, similares: [] });
+  const [ignoreDupWarning, setIgnoreDupWarning] = useState(false);
+
+  // Verificação automática anti-duplicidade quando os dados-chave da ocorrência mudam
+  useEffect(() => {
+    if (!formData) {
+      setDupInfo({ conflito_numero: null, similares: [] });
+      setIgnoreDupWarning(false);
+      return;
+    }
+    const timer = setTimeout(() => {
+      fetch('/api/salvamentos/verificar-duplicidade', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          data_ocorrencia: formData.data_ocorrencia,
+          hora_ocorrencia: formData.hora_ocorrencia,
+          praia: formData.praia,
+          codigo_guarita: formData.codigo_guarita,
+          num_ocorrencia: formData.num_ocorrencia
+        })
+      })
+        .then((r) => (r.ok ? r.json() : null))
+        .then((d) => {
+          if (d) {
+            setDupInfo({
+              conflito_numero: d.conflito_numero || null,
+              similares: Array.isArray(d.similares) ? d.similares : []
+            });
+            setIgnoreDupWarning(false);
+          }
+        })
+        .catch(() => {});
+    }, 350);
+
+    return () => clearTimeout(timer);
+  }, [
+    formData?.data_ocorrencia,
+    formData?.hora_ocorrencia,
+    formData?.praia,
+    formData?.codigo_guarita,
+    formData?.num_ocorrencia
+  ]);
 
   // Estado do Relatório Geral (Upsert)
   const [rawGeral, setRawGeral] = useState('');
@@ -412,13 +455,73 @@ NOME DA VÍTIMA: GEOVANA MASUIM..."
                 )}
               </div>
 
+              {/* Alerta Inteligente Anti-Duplicidade */}
+              {dupInfo.conflito_numero && (
+                <div style={{
+                  marginTop: '1.15rem',
+                  background: 'rgba(239, 35, 60, 0.16)',
+                  border: '1px solid rgba(239, 35, 60, 0.55)',
+                  borderRadius: '10px',
+                  padding: '0.85rem 1rem',
+                  color: '#fecaca',
+                  fontSize: '0.83rem'
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontWeight: 700, marginBottom: '0.3rem', color: '#f87171' }}>
+                    <AlertTriangle size={16} />
+                    Nº de Ocorrência já cadastrado nesta Operação!
+                  </div>
+                  <div>
+                    Já existe o registro <strong>#{dupInfo.conflito_numero.num_ocorrencia}</strong> em{' '}
+                    <strong>{dupInfo.conflito_numero.praia}</strong> (Guarita {dupInfo.conflito_numero.codigo_guarita} às {dupInfo.conflito_numero.hora_ocorrencia} — Vítima: {dupInfo.conflito_numero.vitima_nome || 'Não informada'}). Ajuste o número antes de salvar.
+                  </div>
+                </div>
+              )}
+
+              {!dupInfo.conflito_numero && dupInfo.similares.length > 0 && (
+                <div style={{
+                  marginTop: '1.15rem',
+                  background: 'rgba(255, 183, 3, 0.14)',
+                  border: '1px solid rgba(255, 183, 3, 0.5)',
+                  borderRadius: '10px',
+                  padding: '0.85rem 1rem',
+                  color: '#fef3c7',
+                  fontSize: '0.82rem'
+                }}>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontWeight: 700, marginBottom: '0.4rem', color: 'var(--cbm-yellow)' }}>
+                    <AlertTriangle size={16} />
+                    Atenção: Possível salvamento duplicado encontrado no mesmo local/horário!
+                  </div>
+                  <ul style={{ margin: '0 0 0.55rem 1.1rem', padding: 0, lineHeight: 1.45 }}>
+                    {dupInfo.similares.map((s) => (
+                      <li key={s.id}>
+                        <strong>#{s.num_ocorrencia}</strong> — {s.praia} (Guarita <strong>{s.codigo_guarita}</strong>) às <strong>{s.hora_ocorrencia}</strong>
+                        {s.diff_minutos !== null ? ` (${s.diff_minutos} min de diferença)` : ''} &bull; Vítima: {s.vitima_nome || 'Não informada'}
+                      </li>
+                    ))}
+                  </ul>
+                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', cursor: 'pointer', fontWeight: 600, color: '#fff' }}>
+                    <input
+                      type="checkbox"
+                      checked={ignoreDupWarning}
+                      onChange={(e) => setIgnoreDupWarning(e.target.checked)}
+                    />
+                    Confirmo que se trata de outra vítima ou ocorrência distinta e desejo salvar mesmo assim
+                  </label>
+                </div>
+              )}
+
               {/* Ações de Salvar e Próxima Vítima */}
               <div style={{ marginTop: '1.5rem', display: 'flex', gap: '0.75rem', flexWrap: 'wrap' }}>
                 <button
                   className="btn-primary"
                   onClick={handleSaveOccurrence}
-                  disabled={saving}
-                  style={{ flex: 1, justifyContent: 'center' }}
+                  disabled={saving || Boolean(dupInfo.conflito_numero) || (dupInfo.similares.length > 0 && !ignoreDupWarning)}
+                  style={{
+                    flex: 1,
+                    justifyContent: 'center',
+                    opacity: (saving || Boolean(dupInfo.conflito_numero) || (dupInfo.similares.length > 0 && !ignoreDupWarning)) ? 0.55 : 1,
+                    cursor: (saving || Boolean(dupInfo.conflito_numero) || (dupInfo.similares.length > 0 && !ignoreDupWarning)) ? 'not-allowed' : 'pointer'
+                  }}
                 >
                   <Save size={16} />
                   {saving ? 'Gravando no Banco...' : 'Confirmar e Salvar no SISVERÃO'}

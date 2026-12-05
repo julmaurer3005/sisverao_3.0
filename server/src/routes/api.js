@@ -10,6 +10,7 @@ const { classifyTemporada, getPhaseDateBounds } = require('../services/phaseHelp
 const { fetchPlanilhaDivulgacao } = require('../services/planilhaDivulgacaoService');
 const { getAnalyticsDashboard } = require('../services/analyticsService');
 const {
+  TOKEN_REFRESH_THRESHOLD_SECONDS,
   hashPassword,
   verifyPassword,
   signToken,
@@ -131,7 +132,12 @@ router.use(requireAuth);
 router.use(auditFallbackMiddleware);
 
 router.get('/auth/me', (req, res) => {
-  res.json({ user: req.user });
+  const now = Math.floor(Date.now() / 1000);
+  const exp = Number(req.tokenDecoded?.exp || 0);
+  const refreshed_token = exp > 0 && exp - now < TOKEN_REFRESH_THRESHOLD_SECONDS
+    ? signToken(req.user)
+    : undefined;
+  res.json({ user: req.user, refreshed_token });
 });
 
 router.post('/auth/logout', async (req, res) => {
@@ -160,6 +166,10 @@ router.put('/auth/alterar-senha', async (req, res) => {
       return res.status(400).json({ error: pwdCheck.error });
     }
 
+    if (novaSenha === senhaAtual) {
+      return res.status(400).json({ error: 'A nova senha deve ser diferente da senha atual.' });
+    }
+
     const userRow = await queryGet('SELECT * FROM usuarios WHERE id = ?', req.user.id);
     if (!userRow || !verifyPassword(senhaAtual, userRow.senha_hash)) {
       return res.status(400).json({ error: 'Senha atual incorreta.' });
@@ -167,9 +177,11 @@ router.put('/auth/alterar-senha', async (req, res) => {
 
     const novoHash = hashPassword(novaSenha);
     await execRun(
-      'UPDATE usuarios SET senha_hash = ?, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
+      'UPDATE usuarios SET senha_hash = ?, trocar_senha = 0, updated_at = CURRENT_TIMESTAMP WHERE id = ?',
       novoHash, req.user.id
     );
+
+    const updatedUser = sanitizeUser(await queryGet('SELECT * FROM usuarios WHERE id = ?', req.user.id));
 
     await recordAuditLog({
       req,
@@ -181,7 +193,7 @@ router.put('/auth/alterar-senha', async (req, res) => {
       statusHttp: 200
     });
 
-    res.json({ success: true, message: 'Senha alterada com sucesso.' });
+    res.json({ success: true, message: 'Senha alterada com sucesso.', user: updatedUser });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -191,7 +203,7 @@ router.put('/auth/alterar-senha', async (req, res) => {
 router.get('/admin/usuarios', requireAdmin, async (req, res) => {
   try {
     const rows = await queryAll(
-      `SELECT id, nome, id_funcional, nome_guerra, email, perfil, ativo, created_at, updated_at
+      `SELECT id, nome, id_funcional, nome_guerra, email, perfil, ativo, trocar_senha, created_at, updated_at
        FROM usuarios
        ORDER BY CASE WHEN perfil = 'ADMIN' THEN 0 ELSE 1 END, LOWER(nome_guerra) ASC`
     );
@@ -234,10 +246,11 @@ router.post('/admin/usuarios', requireAdmin, async (req, res) => {
     }
 
     const senhaHash = hashPassword(senha);
+    const trocarSenha = req.body?.trocar_senha === false ? 0 : 1;
     await execRun(
-      `INSERT INTO usuarios (nome, id_funcional, nome_guerra, email, perfil, senha_hash, ativo)
-       VALUES (?, ?, ?, ?, ?, ?, ?)`,
-      nome, id_funcional, nome_guerra, email, perfil, senhaHash, ativo
+      `INSERT INTO usuarios (nome, id_funcional, nome_guerra, email, perfil, senha_hash, ativo, trocar_senha)
+       VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
+      nome, id_funcional, nome_guerra, email, perfil, senhaHash, ativo, trocarSenha
     );
 
     const created = await queryGet('SELECT * FROM usuarios WHERE LOWER(email) = LOWER(?) LIMIT 1', email);
@@ -311,11 +324,12 @@ router.put('/admin/usuarios/:id', requireAdmin, async (req, res) => {
 
     if (novaSenha) {
       const senhaHash = hashPassword(novaSenha);
+      const trocarSenha = req.body?.trocar_senha === false ? 0 : 1;
       await execRun(
         `UPDATE usuarios
-         SET nome = ?, id_funcional = ?, nome_guerra = ?, email = ?, perfil = ?, ativo = ?, senha_hash = ?, updated_at = CURRENT_TIMESTAMP
+         SET nome = ?, id_funcional = ?, nome_guerra = ?, email = ?, perfil = ?, ativo = ?, senha_hash = ?, trocar_senha = ?, updated_at = CURRENT_TIMESTAMP
          WHERE id = ?`,
-        nome, id_funcional, nome_guerra, email, perfil, ativo, senhaHash, id
+        nome, id_funcional, nome_guerra, email, perfil, ativo, senhaHash, trocarSenha, id
       );
     } else {
       await execRun(
@@ -1394,6 +1408,86 @@ router.post('/salvamentos', async (req, res) => {
     });
 
     res.json({ success: true, salvamento_id: salvamentoId });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
+
+// --- 8.0 VERIFICAÇÃO ANTI-DUPLICIDADE INTELIGENTE (SMART PARSER E193) ---
+function parseTimeToMinutes(hhmm) {
+  if (!hhmm || typeof hhmm !== 'string') return null;
+  const m = hhmm.trim().match(/^(\d{1,2}):(\d{2})/);
+  if (!m) return null;
+  return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
+}
+
+router.post('/salvamentos/verificar-duplicidade', async (req, res) => {
+  try {
+    const body = req.body || {};
+    const op = await queryGet('SELECT id FROM operacoes WHERE ativa = 1 LIMIT 1');
+    if (!op) return res.json({ conflito_numero: null, similares: [] });
+
+    const dataOcorr = String(body.data_ocorrencia || '').trim();
+    const horaOcorr = String(body.hora_ocorrencia || '').trim();
+    const guarita = String(body.codigo_guarita || '').trim();
+    const praia = String(body.praia || body.balneario || '').trim();
+    const numOcorr = body.num_ocorrencia ? parseInt(body.num_ocorrencia, 10) : null;
+
+    let conflitoNumero = null;
+    if (numOcorr) {
+      conflitoNumero = await queryGet(
+        `SELECT s.id, s.num_ocorrencia, s.data_ocorrencia, s.hora_ocorrencia, s.codigo_guarita, s.vitima_nome, b.nome AS praia
+         FROM salvamentos s
+         JOIN balnearios b ON b.id = s.balneario_id
+         WHERE s.operacao_id = ? AND s.num_ocorrencia = ?
+         LIMIT 1`,
+        op.id, numOcorr
+      );
+    }
+
+    let similares = [];
+    if (dataOcorr) {
+      const rows = await queryAll(
+        `SELECT s.id, s.num_ocorrencia, s.data_ocorrencia, s.hora_ocorrencia, s.codigo_guarita,
+                s.vitima_nome, s.vitima_idade, s.tipo_salvamento, b.nome AS praia, b.cidade
+         FROM salvamentos s
+         JOIN balnearios b ON b.id = s.balneario_id
+         WHERE s.operacao_id = ? AND s.data_ocorrencia = ?
+         ORDER BY s.hora_ocorrencia DESC`,
+        op.id, dataOcorr
+      );
+
+      const targetMin = parseTimeToMinutes(horaOcorr);
+      const praiaNorm = praia.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+      const guaritaNorm = guarita.toLowerCase().replace(/^0+/, '');
+
+      for (const r of rows) {
+        const rowPraiaNorm = String(r.praia || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
+        const rowGuaritaNorm = String(r.codigo_guarita || '').toLowerCase().replace(/^0+/, '');
+
+        const samePraia = praiaNorm && (rowPraiaNorm === praiaNorm || rowPraiaNorm.includes(praiaNorm) || praiaNorm.includes(rowPraiaNorm));
+        const sameGuarita = guaritaNorm && rowGuaritaNorm === guaritaNorm;
+
+        if (!samePraia && !sameGuarita) continue;
+
+        const rowMin = parseTimeToMinutes(r.hora_ocorrencia);
+        const diffMin = targetMin !== null && rowMin !== null ? Math.abs(targetMin - rowMin) : null;
+
+        // Considera alerta forte se mesma guarita/praia em até 60 min (ou sem hora definida)
+        if (diffMin === null || diffMin <= 60 || (samePraia && sameGuarita)) {
+          similares.push({
+            ...r,
+            diff_minutos: diffMin,
+            nivel: (sameGuarita && (diffMin === null || diffMin <= 30)) ? 'ALTO' : 'MEDIO'
+          });
+        }
+      }
+    }
+
+    res.json({
+      conflito_numero: conflitoNumero || null,
+      similares: similares.slice(0, 5)
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
