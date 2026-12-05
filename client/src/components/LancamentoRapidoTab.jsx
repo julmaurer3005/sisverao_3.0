@@ -137,17 +137,31 @@ export default function LancamentoRapidoTab({ onSalvamentoSaved }) {
       {/* Seletor de Modo de Lançamento */}
       <div style={{ display: 'flex', gap: '0.75rem', marginBottom: '2rem' }}>
         <button
-          className={`btn-secondary ${modo === 'e193' ? 'btn-primary' : ''}`}
+          type="button"
+          className={modo === 'e193' ? 'btn-primary' : 'btn-secondary'}
           onClick={() => setModo('e193')}
-          style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.5rem',
+            boxShadow: modo === 'e193' ? '0 0 14px rgba(239, 35, 60, 0.45)' : 'none',
+            opacity: modo === 'e193' ? 1 : 0.78
+          }}
         >
           <Sparkles size={16} />
-          Smart Parser de Salvamento Individual (e193)
+          Inclusão de Salvamento Individual (e193)
         </button>
         <button
-          className={`btn-secondary ${modo === 'relatorio_geral' ? 'btn-primary' : ''}`}
+          type="button"
+          className={modo === 'relatorio_geral' ? 'btn-primary' : 'btn-secondary'}
           onClick={() => setModo('relatorio_geral')}
-          style={{ display: 'flex', alignItems: 'center', gap: '0.5rem' }}
+          style={{
+            display: 'flex',
+            alignItems: 'center',
+            gap: '0.5rem',
+            boxShadow: modo === 'relatorio_geral' ? '0 0 14px rgba(239, 35, 60, 0.45)' : 'none',
+            opacity: modo === 'relatorio_geral' ? 1 : 0.78
+          }}
         >
           <FileText size={16} />
           Colar Relatório Geral de Prevenções (Aba COLAR AQUI)
