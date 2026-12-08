@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Wind, Flag, Users, Clock, AlertTriangle } from 'lucide-react';
+import { Wind, Flag, Users, Clock, AlertTriangle, Thermometer, CloudSun } from 'lucide-react';
 
 export default function InteligenciaTab({ temporadaAtiva, operacaoAtiva, refreshTrigger }) {
   const [listaOperacoes, setListaOperacoes] = useState([]);
@@ -46,11 +46,43 @@ export default function InteligenciaTab({ temporadaAtiva, operacaoAtiva, refresh
     return <div style={{ textAlign: 'center', padding: '3rem', color: 'var(--text-muted)' }}>Calculando estatísticas de inteligência climática...</div>;
   }
 
-  const { ventos = [], bandeiras = [], faixa_etaria = [], faixa_horaria = [], tipos = [], equipamentos = {} } = data || {};
+  const {
+    ventos = [],
+    bandeiras = [],
+    faixa_etaria = [],
+    faixa_horaria = [],
+    tipos = [],
+    equipamentos = {},
+    temperatura_resumo = {},
+    faixa_temperatura = [],
+    condicoes_clima = []
+  } = data || {};
 
   // Calcula totais para barras percentuais
   const totalVentos = ventos.reduce((acc, v) => acc + v.quantidade, 0) || 1;
   const totalHoras = faixa_horaria.reduce((acc, h) => acc + h.total, 0) || 1;
+  const totalTemp = faixa_temperatura.reduce((acc, t) => acc + t.quantidade, 0) || 1;
+  const totalClima = condicoes_clima.reduce((acc, c) => acc + c.quantidade, 0) || 1;
+
+  const getTempBarColor = (faixa) => {
+    if (faixa.includes('Até 20')) return '#38bdf8';
+    if (faixa.includes('20,1')) return '#2ec4b6';
+    if (faixa.includes('24,1')) return '#ffb703';
+    if (faixa.includes('28,1')) return '#f97316';
+    if (faixa.includes('Acima')) return '#ef233c';
+    return '#64748b';
+  };
+
+  const getClimaEmoji = (cond) => {
+    const s = String(cond || '').toLowerCase();
+    if (s.includes('trovoada') || s.includes('tempestade')) return '⛈️';
+    if (s.includes('chuva') || s.includes('garoa') || s.includes('chuvisco')) return '🌧️';
+    if (s.includes('limpo') || s.includes('ensolarado') || s.includes('sol')) return '☀️';
+    if (s.includes('dispersas') || s.includes('poucas') || s.includes('parcial')) return '⛅';
+    if (s.includes('nublado') || s.includes('algumas nuvens') || s.includes('nuvens')) return '☁️';
+    if (s.includes('nevoa') || s.includes('névoa') || s.includes('neblina')) return '🌫️';
+    return '🌤️';
+  };
 
   return (
     <div>
@@ -228,7 +260,87 @@ export default function InteligenciaTab({ temporadaAtiva, operacaoAtiva, refresh
           </div>
         </div>
 
-        {/* Gráfico 4: Tipologia e Graus de Afogamento */}
+        {/* Gráfico 4: Salvamentos por Faixa de Temperatura (°C) */}
+        <div className="form-card" style={{ padding: '1.25rem' }}>
+          <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '1rem', color: '#fb923c', display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.85rem' }}>
+            <Thermometer size={18} />
+            Salvamentos por Temperatura (°C)
+          </h3>
+
+          {temperatura_resumo?.com_registro > 0 && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.5rem', marginBottom: '1rem', textAlign: 'center', fontSize: '0.78rem' }}>
+              <div style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid var(--border-color)', borderRadius: '6px', padding: '0.4rem' }}>
+                <div style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>Média</div>
+                <strong style={{ color: '#fb923c', fontSize: '0.95rem' }}>{String(temperatura_resumo.media).replace('.', ',')}°C</strong>
+              </div>
+              <div style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid var(--border-color)', borderRadius: '6px', padding: '0.4rem' }}>
+                <div style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>Mínima</div>
+                <strong style={{ color: '#38bdf8', fontSize: '0.95rem' }}>{String(temperatura_resumo.minima).replace('.', ',')}°C</strong>
+              </div>
+              <div style={{ background: 'rgba(255,255,255,0.04)', border: '1px solid var(--border-color)', borderRadius: '6px', padding: '0.4rem' }}>
+                <div style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>Máxima</div>
+                <strong style={{ color: '#ef233c', fontSize: '0.95rem' }}>{String(temperatura_resumo.maxima).replace('.', ',')}°C</strong>
+              </div>
+            </div>
+          )}
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+            {faixa_temperatura.length === 0 ? (
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', padding: '1rem 0', textAlign: 'center' }}>
+                Nenhum salvamento registrado para a operação/fase selecionada.
+              </div>
+            ) : faixa_temperatura.map((t) => {
+              const pct = ((t.quantidade / totalTemp) * 100).toFixed(1);
+              const barColor = getTempBarColor(t.faixa);
+              const isHot = t.faixa.includes('28,1') || t.faixa.includes('Acima');
+              return (
+                <div key={t.faixa} style={{ fontSize: '0.82rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.2rem' }}>
+                    <span style={{ fontWeight: isHot ? 700 : 600, color: isHot ? barColor : 'white' }}>
+                      {t.faixa} {t.faixa.includes('Acima') ? '🔥' : ''}
+                    </span>
+                    <span style={{ color: 'var(--text-muted)' }}><strong>{t.quantidade}</strong> ({pct}%)</span>
+                  </div>
+                  <div style={{ height: '7px', background: 'rgba(255,255,255,0.08)', borderRadius: '3px', overflow: 'hidden' }}>
+                    <div style={{ width: `${pct}%`, height: '100%', background: barColor }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Gráfico 5: Salvamentos por Condição do Clima */}
+        <div className="form-card" style={{ padding: '1.25rem' }}>
+          <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '1rem', color: '#fde047', display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
+            <CloudSun size={18} />
+            Salvamentos por Condição do Clima
+          </h3>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
+            {condicoes_clima.length === 0 ? (
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', padding: '1rem 0', textAlign: 'center' }}>
+                Nenhum salvamento registrado para a operação/fase selecionada.
+              </div>
+            ) : condicoes_clima.map((c) => {
+              const pct = ((c.quantidade / totalClima) * 100).toFixed(1);
+              return (
+                <div key={c.condicao} style={{ fontSize: '0.82rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.2rem' }}>
+                    <span style={{ fontWeight: 600 }}>
+                      {getClimaEmoji(c.condicao)} {c.condicao}
+                    </span>
+                    <span style={{ color: 'var(--text-muted)' }}><strong>{c.quantidade}</strong> ({pct}%)</span>
+                  </div>
+                  <div style={{ height: '6px', background: 'rgba(255,255,255,0.08)', borderRadius: '3px', overflow: 'hidden' }}>
+                    <div style={{ width: `${pct}%`, height: '100%', background: c.condicao === 'Não Informado' ? '#64748b' : '#eab308' }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Gráfico 6: Tipologia e Graus de Afogamento */}
         <div className="form-card" style={{ padding: '1.25rem' }}>
           <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '1rem', color: '#ef233c', display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
             <AlertTriangle size={18} />

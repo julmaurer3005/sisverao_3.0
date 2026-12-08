@@ -1070,6 +1070,80 @@ router.get('/estatisticas', async (req, res) => {
       ORDER BY total DESC
     `, ...params)).map(r => ({ ...r, total: Number(r.total) || 0 }));
 
+    // Estatísticas de Temperatura (°C) e Faixas Térmicas
+    const tempStatsRow = (await queryGet(`
+      SELECT
+        COUNT(temperatura_c) as com_registro,
+        AVG(temperatura_c) as media,
+        MIN(temperatura_c) as minima,
+        MAX(temperatura_c) as maxima
+      FROM salvamentos
+      ${whereSql}
+    `, ...params)) || {};
+
+    const tempOrder = {
+      'Até 20°C': 1,
+      '20,1°C a 24°C': 2,
+      '24,1°C a 28°C': 3,
+      '28,1°C a 32°C': 4,
+      'Acima de 32°C': 5,
+      'Não Informado': 6
+    };
+
+    const faixaTemperatura = (await queryAll(`
+      SELECT
+        CASE
+          WHEN temperatura_c IS NULL THEN 'Não Informado'
+          WHEN temperatura_c <= 20 THEN 'Até 20°C'
+          WHEN temperatura_c <= 24 THEN '20,1°C a 24°C'
+          WHEN temperatura_c <= 28 THEN '24,1°C a 28°C'
+          WHEN temperatura_c <= 32 THEN '28,1°C a 32°C'
+          ELSE 'Acima de 32°C'
+        END as faixa,
+        COUNT(*) as quantidade
+      FROM salvamentos
+      ${whereSql}
+      GROUP BY faixa
+    `, ...params))
+      .map(r => ({ faixa: r.faixa, quantidade: Number(r.quantidade) || 0 }))
+      .sort((a, b) => (tempOrder[a.faixa] || 99) - (tempOrder[b.faixa] || 99));
+
+    // Estatísticas por Condição do Clima (normalizando capitalização)
+    const rawClimaRows = await queryAll(`
+      SELECT
+        condicao_clima,
+        COUNT(*) as quantidade
+      FROM salvamentos
+      ${whereSql}
+      GROUP BY condicao_clima
+    `, ...params);
+
+    const climaMap = new Map();
+    const formatClimaLabel = (str) => {
+      const clean = String(str || '').trim();
+      if (!clean) return 'Não Informado';
+      return clean
+        .toLowerCase()
+        .replace(/(?:^|\s)\S/g, (ch) => ch.toUpperCase())
+        .replace(/\bDe\b/g, 'de')
+        .replace(/\bCom\b/g, 'com')
+        .replace(/\bE\b/g, 'e');
+    };
+
+    for (const r of rawClimaRows) {
+      const label = formatClimaLabel(r.condicao_clima);
+      const qtd = Number(r.quantidade) || 0;
+      climaMap.set(label, (climaMap.get(label) || 0) + qtd);
+    }
+
+    const condicoesClima = Array.from(climaMap.entries())
+      .map(([condicao, quantidade]) => ({ condicao, quantidade }))
+      .sort((a, b) => {
+        if (a.condicao === 'Não Informado') return 1;
+        if (b.condicao === 'Não Informado') return -1;
+        return b.quantidade - a.quantidade;
+      });
+
     res.json({
       operacao: op ? { id: op.id, numero_operacao: op.numero_operacao, nome: op.nome } : null,
       total_salvamentos: totalSalvamentos,
@@ -1079,6 +1153,14 @@ router.get('/estatisticas', async (req, res) => {
         helicoptero: Number(equipStats.helicoptero) || 0,
         quadriciclo: Number(equipStats.quadriciclo) || 0
       },
+      temperatura_resumo: {
+        com_registro: Number(tempStatsRow.com_registro) || 0,
+        media: tempStatsRow.media !== null && tempStatsRow.media !== undefined ? Number(Number(tempStatsRow.media).toFixed(1)) : null,
+        minima: tempStatsRow.minima !== null && tempStatsRow.minima !== undefined ? Number(Number(tempStatsRow.minima).toFixed(1)) : null,
+        maxima: tempStatsRow.maxima !== null && tempStatsRow.maxima !== undefined ? Number(Number(tempStatsRow.maxima).toFixed(1)) : null
+      },
+      faixa_temperatura: faixaTemperatura,
+      condicoes_clima: condicoesClima,
       ventos,
       bandeiras,
       faixa_etaria: faixaEtaria,
