@@ -5,7 +5,7 @@ const { isPostgres, dbPath, queryAll, queryGet, execRun, withTransaction } = req
 const { parseE193Occurrence } = require('../parsers/e193Parser');
 const { parseDailyReport } = require('../parsers/dailyReportParser');
 const { fetchWeatherForCity } = require('../services/weatherService');
-const { isSeaOccurrence, fetchSeaTemperature } = require('../services/marineService');
+const { isSeaOccurrence, fetchMarineData } = require('../services/marineService');
 const { getResumoDiarioCompleto } = require('../services/resumoDiarioService');
 const { classifyTemporada, getPhaseDateBounds } = require('../services/phaseHelper');
 const { fetchPlanilhaDivulgacao } = require('../services/planilhaDivulgacaoService');
@@ -1232,6 +1232,30 @@ router.get('/estatisticas', async (req, res) => {
       .map(([equipamento, quantidade]) => ({ equipamento, quantidade }))
       .sort((a, b) => b.quantidade - a.quantidade);
 
+    const whereCorrentesSql = whereSql
+      ? `${whereSql} AND corrente_direcao IS NOT NULL AND TRIM(corrente_direcao) != ''`
+      : "WHERE corrente_direcao IS NOT NULL AND TRIM(corrente_direcao) != ''";
+
+    const marResumoRow = (await queryGet(`
+      SELECT
+        COUNT(altura_onda_m) as com_onda,
+        AVG(altura_onda_m) as onda_media_m,
+        MAX(altura_onda_m) as onda_max_m,
+        AVG(periodo_onda_s) as periodo_medio_s,
+        AVG(corrente_kmh) as corrente_media_kmh,
+        MAX(corrente_kmh) as corrente_max_kmh
+      FROM salvamentos
+      ${whereSql}
+    `, ...params)) || {};
+
+    const correnteDirecoes = (await queryAll(`
+      SELECT corrente_direcao as direcao, COUNT(*) as quantidade
+      FROM salvamentos
+      ${whereCorrentesSql}
+      GROUP BY corrente_direcao
+      ORDER BY quantidade DESC
+    `, ...params)).map(r => ({ direcao: r.direcao, quantidade: Number(r.quantidade) || 0 }));
+
     res.json({
       operacao: op ? { id: op.id, numero_operacao: op.numero_operacao, nome: op.nome } : null,
       total_salvamentos: totalSalvamentos,
@@ -1257,6 +1281,15 @@ router.get('/estatisticas', async (req, res) => {
         maxima: tempAguaStatsRow.maxima !== null && tempAguaStatsRow.maxima !== undefined ? Number(Number(tempAguaStatsRow.maxima).toFixed(1)) : null
       },
       faixa_temperatura_agua: faixaTemperaturaAgua,
+      mar_resumo: {
+        com_registro: Number(marResumoRow.com_onda) || 0,
+        onda_media_m: marResumoRow.onda_media_m !== null && marResumoRow.onda_media_m !== undefined ? Number(Number(marResumoRow.onda_media_m).toFixed(2)) : null,
+        onda_max_m: marResumoRow.onda_max_m !== null && marResumoRow.onda_max_m !== undefined ? Number(Number(marResumoRow.onda_max_m).toFixed(2)) : null,
+        periodo_medio_s: marResumoRow.periodo_medio_s !== null && marResumoRow.periodo_medio_s !== undefined ? Number(Number(marResumoRow.periodo_medio_s).toFixed(1)) : null,
+        corrente_media_kmh: marResumoRow.corrente_media_kmh !== null && marResumoRow.corrente_media_kmh !== undefined ? Number(Number(marResumoRow.corrente_media_kmh).toFixed(1)) : null,
+        corrente_max_kmh: marResumoRow.corrente_max_kmh !== null && marResumoRow.corrente_max_kmh !== undefined ? Number(Number(marResumoRow.corrente_max_kmh).toFixed(1)) : null
+      },
+      corrente_direcoes: correnteDirecoes,
       condicoes_clima: condicoesClima,
       ventos,
       bandeiras,
@@ -1294,48 +1327,73 @@ router.get('/alertas-risco', async (req, res) => {
     ventosHist.forEach(v => mapVentoPct.set(v.direcao.toLowerCase(), Number(((Number(v.qtd) / totalComVento) * 100).toFixed(1))));
 
     const polos = [
-      { nome: 'Torres', litoral: 'Norte' },
-      { nome: 'Capão da Canoa', litoral: 'Norte' },
-      { nome: 'Tramandaí', litoral: 'Norte' },
-      { nome: 'Rio Grande', label: 'Cassino (Rio Grande)', litoral: 'Sul' }
+      { nome: 'Torres', litoral: 'Norte', lat: -29.338, lon: -49.726 },
+      { nome: 'Capão da Canoa', litoral: 'Norte', lat: -29.750, lon: -50.007 },
+      { nome: 'Tramandaí', litoral: 'Norte', lat: -29.993, lon: -50.127 },
+      { nome: 'Rio Grande', label: 'Cassino (Rio Grande)', litoral: 'Sul', lat: -32.188, lon: -52.150 }
     ];
 
     const alertas = [];
     const climas = await Promise.all(
       polos.map(async (p) => {
-        try {
-          const w = await fetchWeatherForCity(p.nome);
-          return { ...p, clima: w };
-        } catch {
-          return { ...p, clima: null };
-        }
+        const [clima, mar] = await Promise.all([
+          fetchWeatherForCity(p.nome).catch(() => null),
+          fetchMarineData({ latitude: p.lat, longitude: p.lon }).catch(() => null)
+        ]);
+        return { ...p, clima, mar };
       })
     );
 
-    climas.forEach(({ nome, label, litoral, clima }) => {
-      if (!clima) return;
-      const dir = clima.vento_direcao || '';
-      const pctHist = mapVentoPct.get(dir.toLowerCase()) || 0;
-      const temp = Number(clima.temperatura_c) || 0;
-      const velKmh = clima.vento_velocidade_ms ? Math.round(clima.vento_velocidade_ms * 3.6) : 0;
+    climas.forEach(({ nome, label, litoral, clima, mar }) => {
+      if (!clima && !mar) return;
+      const dir = clima?.vento_direcao || '';
+      const pctHist = dir ? (mapVentoPct.get(dir.toLowerCase()) || 0) : 0;
+      const temp = Number(clima?.temperatura_c) || 0;
+      const velKmh = clima?.vento_velocidade_ms ? Math.round(clima.vento_velocidade_ms * 3.6) : 0;
+
+      const ondaM = mar?.altura_onda_m ?? null;
+      const periodoS = mar?.periodo_onda_s ?? null;
+      const swellM = mar?.swell_onda_m ?? null;
+      const aguaC = mar?.temperatura_agua_c ?? null;
+      const corrKmh = mar?.corrente_kmh ?? null;
+      const corrDir = mar?.corrente_direcao ?? null;
 
       let nivel = 'baixo';
-      if ((dir.toLowerCase().includes('nordeste') || dir.toLowerCase().includes('leste')) && (velKmh >= 20 || temp >= 27)) {
+      const ventoRiscoAlto = (dir.toLowerCase().includes('nordeste') || dir.toLowerCase().includes('leste')) && (velKmh >= 20 || temp >= 27);
+      const marRiscoAlto = (ondaM !== null && ondaM >= 1.8) || (ondaM !== null && periodoS !== null && ondaM >= 1.4 && periodoS >= 10) || (corrKmh !== null && corrKmh >= 1.8);
+      const marRiscoMedio = (ondaM !== null && ondaM >= 1.3) || (corrKmh !== null && corrKmh >= 1.2);
+
+      if (ventoRiscoAlto || marRiscoAlto) {
         nivel = 'alto';
-      } else if (velKmh >= 18 || temp >= 28 || pctHist >= 20) {
+      } else if (velKmh >= 18 || temp >= 28 || pctHist >= 20 || marRiscoMedio) {
         nivel = 'medio';
+      }
+
+      const partesMsg = [];
+      if (clima) {
+        partesMsg.push(`Vento ${dir} (${velKmh} km/h) e ar ${clima.temperatura_c}°C (${pctHist}% hist.)`);
+      }
+      if (mar && ondaM !== null) {
+        partesMsg.push(`Mar: ondas ${ondaM}m/${periodoS || '-'}s, água ${aguaC ?? '-'}°C, corrente ${corrKmh ?? '-'} km/h (${corrDir || '-'})`);
       }
 
       alertas.push({
         local: label || nome,
         litoral,
         nivel,
-        temperatura_c: clima.temperatura_c,
-        condicao_clima: clima.condicao_clima,
-        vento_direcao: dir,
+        temperatura_c: clima?.temperatura_c ?? null,
+        condicao_clima: clima?.condicao_clima ?? null,
+        vento_direcao: dir || null,
         vento_kmh: velKmh,
         pct_historico_vento: pctHist,
-        mensagem: `Vento ${dir} (${velKmh} km/h) e ${clima.temperatura_c}°C — direção associada a ${pctHist}% dos salvamentos históricos.`
+        altura_onda_m: ondaM,
+        periodo_onda_s: periodoS,
+        swell_onda_m: swellM,
+        temperatura_agua_c: aguaC,
+        corrente_kmh: corrKmh,
+        corrente_direcao: corrDir,
+        corrente_direcao_graus: mar?.corrente_direcao_graus ?? null,
+        mensagem: partesMsg.join(' · ')
       });
     });
 
@@ -1397,8 +1455,8 @@ router.get('/backup/sqlite', async (req, res) => {
   }
 });
 
-// --- 7. SMART TEXT PARSER (e193), CLIMA AUTOMÁTICO & TEMP. DA ÁGUA DO MAR ---
-async function resolveSeaTempForOccurrence({
+// --- 7. SMART TEXT PARSER (e193), CLIMA AUTOMÁTICO & CONDIÇÕES DO MAR ---
+async function resolveMarineForOccurrence({
   codigoGuarita,
   balnearioId,
   praia,
@@ -1453,17 +1511,33 @@ async function resolveSeaTempForOccurrence({
   });
 
   if (!ehMar || lat === null || lon === null) {
-    return { eh_mar: ehMar, temperatura_agua_c: null };
+    return {
+      eh_mar: ehMar,
+      temperatura_agua_c: null,
+      altura_onda_m: null,
+      periodo_onda_s: null,
+      corrente_kmh: null,
+      corrente_direcao_graus: null,
+      corrente_direcao: null
+    };
   }
 
-  const sst = await fetchSeaTemperature({
+  const marine = await fetchMarineData({
     latitude: lat,
     longitude: lon,
     dataOcorrencia,
     horaOcorrencia
   });
 
-  return { eh_mar: true, temperatura_agua_c: sst };
+  return {
+    eh_mar: true,
+    temperatura_agua_c: marine?.temperatura_agua_c ?? null,
+    altura_onda_m: marine?.altura_onda_m ?? null,
+    periodo_onda_s: marine?.periodo_onda_s ?? null,
+    corrente_kmh: marine?.corrente_kmh ?? null,
+    corrente_direcao_graus: marine?.corrente_direcao_graus ?? null,
+    corrente_direcao: marine?.corrente_direcao ?? null
+  };
 }
 
 router.get('/clima', async (req, res) => {
@@ -1473,7 +1547,7 @@ router.get('/clima', async (req, res) => {
 
     const [clima, seaInfo] = await Promise.all([
       fetchWeatherForCity(cidade || praia),
-      resolveSeaTempForOccurrence({
+      resolveMarineForOccurrence({
         codigoGuarita: guarita,
         praia: praia || cidade,
         litoral,
@@ -1489,7 +1563,12 @@ router.get('/clima', async (req, res) => {
       clima: {
         ...clima,
         eh_mar: seaInfo.eh_mar,
-        temperatura_agua_c: seaInfo.temperatura_agua_c
+        temperatura_agua_c: seaInfo.temperatura_agua_c,
+        altura_onda_m: seaInfo.altura_onda_m,
+        periodo_onda_s: seaInfo.periodo_onda_s,
+        corrente_kmh: seaInfo.corrente_kmh,
+        corrente_direcao_graus: seaInfo.corrente_direcao_graus,
+        corrente_direcao: seaInfo.corrente_direcao
       }
     });
   } catch (err) {
@@ -1528,11 +1607,11 @@ router.post('/parser/e193', async (req, res) => {
       }
     }
 
-    // Consulta automática em paralelo: OpenWeatherMap (ar/vento) + Open-Meteo Marine (temp. da água SOMENTE p/ guaritas do mar)
+    // Consulta automática em paralelo: OpenWeatherMap (ar/vento) + Open-Meteo Marine (SOMENTE p/ guaritas do mar)
     const targetCity = parsed.cidade || parsed.praia || 'Tramandaí';
     const [weather, seaInfo] = await Promise.all([
       fetchWeatherForCity(targetCity),
-      resolveSeaTempForOccurrence({
+      resolveMarineForOccurrence({
         codigoGuarita: parsed.codigo_guarita || parsed.guarita,
         balnearioId: parsed.balneario_id,
         praia: parsed.praia,
@@ -1554,6 +1633,11 @@ router.post('/parser/e193', async (req, res) => {
 
     parsed.eh_mar = seaInfo.eh_mar;
     parsed.temperatura_agua_c = seaInfo.temperatura_agua_c;
+    parsed.altura_onda_m = seaInfo.altura_onda_m;
+    parsed.periodo_onda_s = seaInfo.periodo_onda_s;
+    parsed.corrente_kmh = seaInfo.corrente_kmh;
+    parsed.corrente_direcao_graus = seaInfo.corrente_direcao_graus;
+    parsed.corrente_direcao = seaInfo.corrente_direcao;
 
     res.json({ success: true, data: parsed, clima: weather });
   } catch (err) {
@@ -1604,15 +1688,33 @@ router.post('/salvamentos', async (req, res) => {
       await execRun('INSERT INTO guaritas (codigo, balneario_id, ativa) VALUES (?, ?, 1) ON CONFLICT DO NOTHING', codigoGuarita, balnearioId);
     }
 
-    // Temperatura da água do mar (apenas para guaritas/balneários de mar)
-    let temperaturaAguaC =
-      data.temperatura_agua_c !== '' && data.temperatura_agua_c !== null && data.temperatura_agua_c !== undefined
-        ? parseFloat(data.temperatura_agua_c)
-        : null;
-    if (temperaturaAguaC !== null && isNaN(temperaturaAguaC)) temperaturaAguaC = null;
+    // Dados oceanográficos do mar (apenas para guaritas/balneários oceânicos)
+    const parseOptFloat = (v) => {
+      if (v === '' || v === null || v === undefined) return null;
+      const n = parseFloat(v);
+      return Number.isFinite(n) ? n : null;
+    };
+    const parseOptInt = (v) => {
+      if (v === '' || v === null || v === undefined) return null;
+      const n = parseInt(v, 10);
+      return Number.isFinite(n) ? n : null;
+    };
 
-    if (temperaturaAguaC === null) {
-      const seaInfo = await resolveSeaTempForOccurrence({
+    let temperaturaAguaC = parseOptFloat(data.temperatura_agua_c);
+    let alturaOndaM = parseOptFloat(data.altura_onda_m);
+    let periodoOndaS = parseOptFloat(data.periodo_onda_s);
+    let correnteKmh = parseOptFloat(data.corrente_kmh);
+    let correnteDirecaoGraus = parseOptInt(data.corrente_direcao_graus);
+    let correnteDirecao = data.corrente_direcao ? String(data.corrente_direcao).trim() : null;
+
+    if (
+      temperaturaAguaC === null ||
+      alturaOndaM === null ||
+      periodoOndaS === null ||
+      correnteKmh === null ||
+      correnteDirecao === null
+    ) {
+      const seaInfo = await resolveMarineForOccurrence({
         codigoGuarita,
         balnearioId,
         praia: data.praia,
@@ -1622,7 +1724,12 @@ router.post('/salvamentos', async (req, res) => {
         horaOcorrencia: data.hora_ocorrencia
       });
       if (seaInfo.eh_mar) {
-        temperaturaAguaC = seaInfo.temperatura_agua_c;
+        if (temperaturaAguaC === null) temperaturaAguaC = seaInfo.temperatura_agua_c;
+        if (alturaOndaM === null) alturaOndaM = seaInfo.altura_onda_m;
+        if (periodoOndaS === null) periodoOndaS = seaInfo.periodo_onda_s;
+        if (correnteKmh === null) correnteKmh = seaInfo.corrente_kmh;
+        if (correnteDirecaoGraus === null) correnteDirecaoGraus = seaInfo.corrente_direcao_graus;
+        if (correnteDirecao === null) correnteDirecao = seaInfo.corrente_direcao;
       }
     }
 
@@ -1639,8 +1746,9 @@ router.post('/salvamentos', async (req, res) => {
         equipamentos_empregados, tipo_salvamento, grau_afogamento, bandeira,
         perigos_associados, local_ocorrencia, distancia_esquerda_m, distancia_direita_m,
         historico_ocorrencia, gv_preencheu, vitima_nome, vitima_sexo, vitima_idade,
-        vitima_naturalidade, vitima_uf, vitima_perfil, temperatura_c, temperatura_agua_c, condicao_clima,
-        vento_graus, vento_direcao
+        vitima_naturalidade, vitima_uf, vitima_perfil,
+        temperatura_c, temperatura_agua_c, altura_onda_m, periodo_onda_s, corrente_kmh, corrente_direcao_graus, corrente_direcao,
+        condicao_clima, vento_graus, vento_direcao
       ) VALUES (
         ?, ?, ?, ?, ?,
         ?, ?, ?, ?,
@@ -1648,8 +1756,9 @@ router.post('/salvamentos', async (req, res) => {
         ?, ?, ?, ?,
         ?, ?, ?, ?,
         ?, ?, ?, ?, ?,
-        ?, ?, ?, ?, ?, ?,
-        ?, ?
+        ?, ?, ?,
+        ?, ?, ?, ?, ?, ?, ?,
+        ?, ?, ?
       )
       ON CONFLICT(operacao_id, num_ocorrencia) DO UPDATE SET
         balneario_id = excluded.balneario_id,
@@ -1660,7 +1769,12 @@ router.post('/salvamentos', async (req, res) => {
         usou_motoaquatica = excluded.usou_motoaquatica,
         usou_helicoptero = excluded.usou_helicoptero,
         usou_quadriciclo = excluded.usou_quadriciclo,
-        temperatura_agua_c = COALESCE(excluded.temperatura_agua_c, salvamentos.temperatura_agua_c)
+        temperatura_agua_c = COALESCE(excluded.temperatura_agua_c, salvamentos.temperatura_agua_c),
+        altura_onda_m = COALESCE(excluded.altura_onda_m, salvamentos.altura_onda_m),
+        periodo_onda_s = COALESCE(excluded.periodo_onda_s, salvamentos.periodo_onda_s),
+        corrente_kmh = COALESCE(excluded.corrente_kmh, salvamentos.corrente_kmh),
+        corrente_direcao_graus = COALESCE(excluded.corrente_direcao_graus, salvamentos.corrente_direcao_graus),
+        corrente_direcao = COALESCE(excluded.corrente_direcao, salvamentos.corrente_direcao)
       RETURNING id
     `,
       op.id,
@@ -1693,6 +1807,11 @@ router.post('/salvamentos', async (req, res) => {
       data.vitima_perfil ? JSON.stringify(data.vitima_perfil) : null,
       data.temperatura_c || null,
       temperaturaAguaC,
+      alturaOndaM,
+      periodoOndaS,
+      correnteKmh,
+      correnteDirecaoGraus,
+      correnteDirecao,
       data.condicao_clima || null,
       data.vento_graus || null,
       data.vento_direcao || null
@@ -1846,15 +1965,19 @@ router.put('/salvamentos/:id', async (req, res) => {
         ? null
         : parseInt(data.vitima_idade, 10);
 
-    const temperaturaC =
-      data.temperatura_c === '' || data.temperatura_c === null || data.temperatura_c === undefined
-        ? null
-        : parseFloat(data.temperatura_c);
+    const parseEditFloat = (val, fallback) => {
+      if (val === undefined) return fallback;
+      if (val === '' || val === null) return null;
+      const n = parseFloat(val);
+      return Number.isFinite(n) ? n : null;
+    };
 
-    const temperaturaAguaC =
-      data.temperatura_agua_c === '' || data.temperatura_agua_c === null || data.temperatura_agua_c === undefined
-        ? (data.temperatura_agua_c === '' || data.temperatura_agua_c === null ? null : existing.temperatura_agua_c)
-        : parseFloat(data.temperatura_agua_c);
+    const temperaturaC = parseEditFloat(data.temperatura_c, existing.temperatura_c);
+    const temperaturaAguaC = parseEditFloat(data.temperatura_agua_c, existing.temperatura_agua_c);
+    const alturaOndaM = parseEditFloat(data.altura_onda_m, existing.altura_onda_m);
+    const periodoOndaS = parseEditFloat(data.periodo_onda_s, existing.periodo_onda_s);
+    const correnteKmh = parseEditFloat(data.corrente_kmh, existing.corrente_kmh);
+    const correnteDirecao = data.corrente_direcao !== undefined ? (String(data.corrente_direcao || '').trim() || null) : existing.corrente_direcao;
 
     await withTransaction(async (tx) => {
       await tx.execRun(`
@@ -1880,6 +2003,10 @@ router.put('/salvamentos/:id', async (req, res) => {
           vitima_uf = ?,
           temperatura_c = ?,
           temperatura_agua_c = ?,
+          altura_onda_m = ?,
+          periodo_onda_s = ?,
+          corrente_kmh = ?,
+          corrente_direcao = ?,
           condicao_clima = ?,
           vento_direcao = ?
         WHERE id = ?
@@ -1903,8 +2030,12 @@ router.put('/salvamentos/:id', async (req, res) => {
         isNaN(vitimaIdade) ? null : vitimaIdade,
         data.vitima_naturalidade !== undefined ? (data.vitima_naturalidade || null) : existing.vitima_naturalidade,
         data.vitima_uf !== undefined ? (data.vitima_uf || null) : existing.vitima_uf,
-        isNaN(temperaturaC) ? null : temperaturaC,
-        temperaturaAguaC !== null && isNaN(temperaturaAguaC) ? null : temperaturaAguaC,
+        temperaturaC,
+        temperaturaAguaC,
+        alturaOndaM,
+        periodoOndaS,
+        correnteKmh,
+        correnteDirecao,
         data.condicao_clima !== undefined ? (data.condicao_clima || null) : existing.condicao_clima,
         data.vento_direcao !== undefined ? (data.vento_direcao || null) : existing.vento_direcao,
         id

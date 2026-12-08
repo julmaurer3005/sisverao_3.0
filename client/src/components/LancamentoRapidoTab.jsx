@@ -61,6 +61,11 @@ export default function LancamentoRapidoTab({ onSalvamentoSaved }) {
           ...prev,
           temperatura_c: data.clima.temperatura_c,
           temperatura_agua_c: data.clima.temperatura_agua_c,
+          altura_onda_m: data.clima.altura_onda_m,
+          periodo_onda_s: data.clima.periodo_onda_s,
+          corrente_kmh: data.clima.corrente_kmh,
+          corrente_direcao_graus: data.clima.corrente_direcao_graus,
+          corrente_direcao: data.clima.corrente_direcao,
           eh_mar: data.clima.eh_mar,
           condicao_clima: data.clima.condicao_clima,
           vento_graus: data.clima.vento_graus,
@@ -478,12 +483,81 @@ NOME DA VÍTIMA: GEOVANA MASUIM..."
                   </div>
                 </div>
 
+                {/* Condições Oceanográficas (exclusivo para guaritas de mar) */}
+                {formData.eh_mar !== false && formData.litoral !== 'AI' && (
+                  <div style={{
+                    marginTop: '0.75rem',
+                    padding: '0.65rem 0.75rem',
+                    background: 'rgba(56, 189, 248, 0.06)',
+                    border: '1px solid rgba(56, 189, 248, 0.22)',
+                    borderRadius: '6px',
+                    display: 'grid',
+                    gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))',
+                    gap: '0.65rem',
+                    fontSize: '0.82rem'
+                  }}>
+                    <div>
+                      <label style={{ color: '#7dd3fc', display: 'block', fontSize: '0.76rem' }}>Altura da Onda (m):</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={formData.altura_onda_m ?? ''}
+                        onChange={(e) => setFormData({ ...formData, altura_onda_m: e.target.value === '' ? null : parseFloat(e.target.value) })}
+                        placeholder="--"
+                        style={{ width: '100%', background: '#080d1a', border: '1px solid rgba(56, 189, 248, 0.3)', color: '#e0f2fe', padding: '0.35rem 0.45rem', borderRadius: '4px', fontFamily: 'var(--font-mono)' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ color: '#7dd3fc', display: 'block', fontSize: '0.76rem' }}>Período da Onda (s):</label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        value={formData.periodo_onda_s ?? ''}
+                        onChange={(e) => setFormData({ ...formData, periodo_onda_s: e.target.value === '' ? null : parseFloat(e.target.value) })}
+                        placeholder="--"
+                        style={{ width: '100%', background: '#080d1a', border: '1px solid rgba(56, 189, 248, 0.3)', color: '#e0f2fe', padding: '0.35rem 0.45rem', borderRadius: '4px', fontFamily: 'var(--font-mono)' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ color: '#7dd3fc', display: 'block', fontSize: '0.76rem' }}>Corrente (km/h):</label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        value={formData.corrente_kmh ?? ''}
+                        onChange={(e) => setFormData({ ...formData, corrente_kmh: e.target.value === '' ? null : parseFloat(e.target.value) })}
+                        placeholder="--"
+                        style={{ width: '100%', background: '#080d1a', border: '1px solid rgba(56, 189, 248, 0.3)', color: '#e0f2fe', padding: '0.35rem 0.45rem', borderRadius: '4px', fontFamily: 'var(--font-mono)' }}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ color: '#7dd3fc', display: 'block', fontSize: '0.76rem' }}>Dir. da Corrente:</label>
+                      <select
+                        value={formData.corrente_direcao || ''}
+                        onChange={(e) => setFormData({ ...formData, corrente_direcao: e.target.value || null })}
+                        style={{ width: '100%', background: '#080d1a', border: '1px solid rgba(56, 189, 248, 0.3)', color: '#e0f2fe', padding: '0.35rem 0.45rem', borderRadius: '4px' }}
+                      >
+                        <option value="">N/I</option>
+                        <option value="Norte">Norte</option>
+                        <option value="Nordeste">Nordeste</option>
+                        <option value="Leste">Leste</option>
+                        <option value="Sudeste">Sudeste</option>
+                        <option value="Sul">Sul</option>
+                        <option value="Sudoeste">Sudoeste</option>
+                        <option value="Oeste">Oeste</option>
+                        <option value="Noroeste">Noroeste</option>
+                      </select>
+                    </div>
+                  </div>
+                )}
+
                 {formData.clima_online && (
                   <div style={{ marginTop: '0.5rem', fontSize: '0.74rem', color: '#2ec4b6', display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
                     <CheckCircle size={13} /> Clima obtido via OpenWeatherMap ({formData.cidade})
                     {formData.temperatura_agua_c !== null && formData.temperatura_agua_c !== undefined && (
                       <span style={{ color: '#7dd3fc' }}>
-                        &bull; Água do mar: <strong>{formData.temperatura_agua_c}°C</strong> (Open-Meteo Marine)
+                        &bull; Mar (Open-Meteo): <strong>{formData.temperatura_agua_c}°C</strong>
+                        {formData.altura_onda_m ? ` · Ondas ${formData.altura_onda_m}m (${formData.periodo_onda_s || '-'}s)` : ''}
+                        {formData.corrente_kmh !== null && formData.corrente_kmh !== undefined ? ` · Corrente ${formData.corrente_kmh} km/h (${formData.corrente_direcao || '-'})` : ''}
                       </span>
                     )}
                   </div>

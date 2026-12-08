@@ -57,6 +57,8 @@ export default function InteligenciaTab({ temporadaAtiva, operacaoAtiva, refresh
     faixa_temperatura = [],
     temperatura_agua_resumo = {},
     faixa_temperatura_agua = [],
+    mar_resumo = {},
+    corrente_direcoes = [],
     condicoes_clima = []
   } = data || {};
 
@@ -66,6 +68,7 @@ export default function InteligenciaTab({ temporadaAtiva, operacaoAtiva, refresh
   const totalHoras = faixa_horaria.reduce((acc, h) => acc + h.total, 0) || 1;
   const totalTemp = faixa_temperatura.reduce((acc, t) => acc + t.quantidade, 0) || 1;
   const totalTempAgua = faixa_temperatura_agua.reduce((acc, t) => acc + t.quantidade, 0) || 1;
+  const totalCorrentes = corrente_direcoes.reduce((acc, c) => acc + c.quantidade, 0) || 1;
   const totalClima = condicoes_clima.reduce((acc, c) => acc + c.quantidade, 0) || 1;
 
   const getTempBarColor = (faixa) => {
@@ -340,49 +343,95 @@ export default function InteligenciaTab({ temporadaAtiva, operacaoAtiva, refresh
           </div>
         </div>
 
-        {/* Gráfico 4B: Salvamentos por Temperatura da Água do Mar (°C) */}
+        {/* Gráfico 4B: Condições do Mar — Temperatura da Água, Ondas & Correntes (Somente Mar) */}
         <div className="form-card" style={{ padding: '1.25rem' }}>
           <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '1rem', color: '#38bdf8', display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.85rem' }}>
             <Waves size={18} />
-            Temperatura da Água do Mar (°C)
+            Mar: Água, Ondas &amp; Correntes
           </h3>
 
-          {temperatura_agua_resumo?.com_registro > 0 && (
-            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.5rem', marginBottom: '1rem', textAlign: 'center', fontSize: '0.78rem' }}>
+          {(temperatura_agua_resumo?.com_registro > 0 || mar_resumo?.com_registro > 0) && (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: '0.5rem', marginBottom: '1rem', textAlign: 'center', fontSize: '0.76rem' }}>
               <div style={{ background: 'rgba(56, 189, 248, 0.06)', border: '1px solid rgba(56, 189, 248, 0.25)', borderRadius: '6px', padding: '0.4rem' }}>
-                <div style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>Média no Mar</div>
-                <strong style={{ color: '#38bdf8', fontSize: '0.95rem' }}>{String(temperatura_agua_resumo.media).replace('.', ',')}°C</strong>
+                <div style={{ color: 'var(--text-muted)', fontSize: '0.68rem' }}>Água Média</div>
+                <strong style={{ color: '#38bdf8', fontSize: '0.92rem' }}>
+                  {temperatura_agua_resumo?.media !== null && temperatura_agua_resumo?.media !== undefined
+                    ? `${String(temperatura_agua_resumo.media).replace('.', ',')}°C`
+                    : '--'}
+                </strong>
               </div>
               <div style={{ background: 'rgba(56, 189, 248, 0.06)', border: '1px solid rgba(56, 189, 248, 0.25)', borderRadius: '6px', padding: '0.4rem' }}>
-                <div style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>Mínima</div>
-                <strong style={{ color: '#7dd3fc', fontSize: '0.95rem' }}>{String(temperatura_agua_resumo.minima).replace('.', ',')}°C</strong>
+                <div style={{ color: 'var(--text-muted)', fontSize: '0.68rem' }}>Onda Média / Máx</div>
+                <strong style={{ color: '#2ec4b6', fontSize: '0.92rem' }}>
+                  {mar_resumo?.onda_media_m !== null && mar_resumo?.onda_media_m !== undefined
+                    ? `${String(mar_resumo.onda_media_m).replace('.', ',')}m (${String(mar_resumo.onda_max_m).replace('.', ',')}m)`
+                    : '--'}
+                </strong>
+                {mar_resumo?.periodo_medio_s && (
+                  <div style={{ fontSize: '0.68rem', color: '#94a3b8' }}>Período {String(mar_resumo.periodo_medio_s).replace('.', ',')}s</div>
+                )}
               </div>
               <div style={{ background: 'rgba(56, 189, 248, 0.06)', border: '1px solid rgba(56, 189, 248, 0.25)', borderRadius: '6px', padding: '0.4rem' }}>
-                <div style={{ color: 'var(--text-muted)', fontSize: '0.7rem' }}>Máxima</div>
-                <strong style={{ color: '#2ec4b6', fontSize: '0.95rem' }}>{String(temperatura_agua_resumo.maxima).replace('.', ',')}°C</strong>
+                <div style={{ color: 'var(--text-muted)', fontSize: '0.68rem' }}>Corrente Média</div>
+                <strong style={{ color: '#fde047', fontSize: '0.92rem' }}>
+                  {mar_resumo?.corrente_media_kmh !== null && mar_resumo?.corrente_media_kmh !== undefined
+                    ? `${String(mar_resumo.corrente_media_kmh).replace('.', ',')} km/h`
+                    : '--'}
+                </strong>
+                {mar_resumo?.corrente_max_kmh && (
+                  <div style={{ fontSize: '0.68rem', color: '#94a3b8' }}>Máx {String(mar_resumo.corrente_max_kmh).replace('.', ',')} km/h</div>
+                )}
               </div>
             </div>
           )}
 
           <div style={{ display: 'flex', flexDirection: 'column', gap: '0.65rem' }}>
-            {faixa_temperatura_agua.length === 0 ? (
+            {faixa_temperatura_agua.length === 0 && corrente_direcoes.length === 0 ? (
               <div style={{ color: 'var(--text-muted)', fontSize: '0.84rem', padding: '1rem 0', textAlign: 'center' }}>
-                Sem registros de temperatura do mar para o filtro atual (aplicável somente às guaritas de mar).
+                Sem registros oceanográficos para o filtro atual (aplicável somente às guaritas de mar).
               </div>
-            ) : faixa_temperatura_agua.map((t) => {
-              const pct = ((t.quantidade / totalTempAgua) * 100).toFixed(1);
-              return (
-                <div key={t.faixa} style={{ fontSize: '0.82rem' }}>
-                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.2rem' }}>
-                    <span style={{ fontWeight: 600 }}>🌊 {t.faixa}</span>
-                    <span style={{ color: 'var(--text-muted)' }}><strong>{t.quantidade}</strong> ({pct}%)</span>
+            ) : (
+              <>
+                {faixa_temperatura_agua.map((t) => {
+                  const pct = ((t.quantidade / totalTempAgua) * 100).toFixed(1);
+                  return (
+                    <div key={t.faixa} style={{ fontSize: '0.82rem' }}>
+                      <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.2rem' }}>
+                        <span style={{ fontWeight: 600 }}>🌡️ Água {t.faixa}</span>
+                        <span style={{ color: 'var(--text-muted)' }}><strong>{t.quantidade}</strong> ({pct}%)</span>
+                      </div>
+                      <div style={{ height: '7px', background: 'rgba(255,255,255,0.08)', borderRadius: '3px', overflow: 'hidden' }}>
+                        <div style={{ width: `${pct}%`, height: '100%', background: 'linear-gradient(90deg, #0284c7, #2ec4b6)' }} />
+                      </div>
+                    </div>
+                  );
+                })}
+
+                {corrente_direcoes.length > 0 && (
+                  <div style={{ marginTop: '0.45rem', paddingTop: '0.65rem', borderTop: '1px solid var(--border-color)' }}>
+                    <div style={{ fontSize: '0.76rem', fontWeight: 700, color: '#7dd3fc', marginBottom: '0.45rem' }}>
+                      Direção da Corrente Marítima
+                    </div>
+                    <div style={{ display: 'flex', flexDirection: 'column', gap: '0.45rem' }}>
+                      {corrente_direcoes.map((c) => {
+                        const pct = ((c.quantidade / totalCorrentes) * 100).toFixed(1);
+                        return (
+                          <div key={c.direcao} style={{ fontSize: '0.8rem' }}>
+                            <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.18rem' }}>
+                              <span style={{ fontWeight: 600 }}>🧭 Corrente {c.direcao}</span>
+                              <span style={{ color: 'var(--text-muted)' }}><strong>{c.quantidade}</strong> ({pct}%)</span>
+                            </div>
+                            <div style={{ height: '6px', background: 'rgba(255,255,255,0.08)', borderRadius: '3px', overflow: 'hidden' }}>
+                              <div style={{ width: `${pct}%`, height: '100%', background: '#38bdf8' }} />
+                            </div>
+                          </div>
+                        );
+                      })}
+                    </div>
                   </div>
-                  <div style={{ height: '7px', background: 'rgba(255,255,255,0.08)', borderRadius: '3px', overflow: 'hidden' }}>
-                    <div style={{ width: `${pct}%`, height: '100%', background: 'linear-gradient(90deg, #0284c7, #2ec4b6)' }} />
-                  </div>
-                </div>
-              );
-            })}
+                )}
+              </>
+            )}
           </div>
         </div>
 

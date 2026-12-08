@@ -4,6 +4,14 @@
 > **Stack**: Node.js + Express (Backend) · SQLite local (migração direta para PostgreSQL) · React + Vite (Frontend)
 > **Última atualização**: 2026-12-07
 
+## ✅ FEATURE — Ondas, Correntes & Direção da Corrente (Open-Meteo Marine) + Radar Preditivo Marítimo — 2026-12-07
+> **Validado end-to-end contra Supabase PostgreSQL + Open-Meteo Marine API:**
+- **Schema + Serviço (`schema.js` + `marineService.js`):** adicionadas colunas `altura_onda_m`, `periodo_onda_s`, `corrente_kmh`, `corrente_direcao_graus` e `corrente_direcao` em `salvamentos` (já migradas no Supabase), alimentadas em chamada única `fetchMarineData()` exclusivamente para guaritas/ocorrências de mar.
+- **Radar Preditivo & Estatísticas (`api.js`):** `GET /api/alertas-risco` agora cruza clima (ar/vento) + mar (altura/período de ondas, swell, temperatura da água, velocidade e direção da corrente) nos 4 polos litorâneos; `GET /api/estatisticas` retorna `mar_resumo` e `corrente_direcoes`.
+- **Frontend (`LancamentoRapidoTab.jsx`, `ExploradorTab.jsx`, `InteligenciaTab.jsx`):** campos editáveis das condições oceanográficas (somente mar), exibição nos detalhes do Explorador Geral e painel **Mar: Água, Ondas & Correntes** com direções de corrente na Inteligência Climática.
+
+---
+
 ## ✅ FEATURE — Temperatura da Água do Mar (Open-Meteo Marine API) Exclusiva para Guaritas do Mar — 2026-12-07
 > **Validado nas 17 praias oceânicas do RS (Norte e Sul) + backfill da 10ª Op. no Supabase:**
 - **Serviço (`server/src/services/marineService.js`):** consulta `https://marine-api.open-meteo.com/v1/marine` (100% gratuito e sem API key) usando as coordenadas GPS da guarita/balneário deslocadas ~3 km a sudeste mar adentro (`lat - 0.015, lon + 0.035`) + `cell_selection=sea` e `start_date/end_date` para capturar o `sea_surface_temperature` da **data e hora exatas** do salvamento.

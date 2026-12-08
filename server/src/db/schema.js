@@ -77,6 +77,11 @@ const POSTGRES_SCHEMA_SQL = `
     vitima_perfil TEXT,
     temperatura_c DOUBLE PRECISION,
     temperatura_agua_c DOUBLE PRECISION,
+    altura_onda_m DOUBLE PRECISION,
+    periodo_onda_s DOUBLE PRECISION,
+    corrente_kmh DOUBLE PRECISION,
+    corrente_direcao_graus INTEGER,
+    corrente_direcao TEXT,
     condicao_clima TEXT,
     vento_graus INTEGER,
     vento_direcao TEXT,
@@ -323,6 +328,11 @@ const SQLITE_SCHEMA_SQL = `
     vitima_perfil TEXT,
     temperatura_c REAL,
     temperatura_agua_c REAL,
+    altura_onda_m REAL,
+    periodo_onda_s REAL,
+    corrente_kmh REAL,
+    corrente_direcao_graus INTEGER,
+    corrente_direcao TEXT,
     condicao_clima TEXT,
     vento_graus INTEGER,
     vento_direcao TEXT,
@@ -494,6 +504,11 @@ async function initSchema() {
     await execSql('ALTER TABLE painel_tv_efetivo ADD COLUMN IF NOT EXISTS guarda_vidas_bm INTEGER DEFAULT 0;');
     await execSql('ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS trocar_senha INTEGER NOT NULL DEFAULT 0;');
     await execSql('ALTER TABLE salvamentos ADD COLUMN IF NOT EXISTS temperatura_agua_c DOUBLE PRECISION;');
+    await execSql('ALTER TABLE salvamentos ADD COLUMN IF NOT EXISTS altura_onda_m DOUBLE PRECISION;');
+    await execSql('ALTER TABLE salvamentos ADD COLUMN IF NOT EXISTS periodo_onda_s DOUBLE PRECISION;');
+    await execSql('ALTER TABLE salvamentos ADD COLUMN IF NOT EXISTS corrente_kmh DOUBLE PRECISION;');
+    await execSql('ALTER TABLE salvamentos ADD COLUMN IF NOT EXISTS corrente_direcao_graus INTEGER;');
+    await execSql('ALTER TABLE salvamentos ADD COLUMN IF NOT EXISTS corrente_direcao TEXT;');
     await ensureDefaultAdmin();
     console.log('✅ Esquema PostgreSQL (Supabase) inicializado com sucesso.');
     return;
@@ -518,6 +533,21 @@ async function initSchema() {
   }
   if (!salvCols.includes('temperatura_agua_c')) {
     db.exec('ALTER TABLE salvamentos ADD COLUMN temperatura_agua_c REAL;');
+  }
+  if (!salvCols.includes('altura_onda_m')) {
+    db.exec('ALTER TABLE salvamentos ADD COLUMN altura_onda_m REAL;');
+  }
+  if (!salvCols.includes('periodo_onda_s')) {
+    db.exec('ALTER TABLE salvamentos ADD COLUMN periodo_onda_s REAL;');
+  }
+  if (!salvCols.includes('corrente_kmh')) {
+    db.exec('ALTER TABLE salvamentos ADD COLUMN corrente_kmh REAL;');
+  }
+  if (!salvCols.includes('corrente_direcao_graus')) {
+    db.exec('ALTER TABLE salvamentos ADD COLUMN corrente_direcao_graus INTEGER;');
+  }
+  if (!salvCols.includes('corrente_direcao')) {
+    db.exec('ALTER TABLE salvamentos ADD COLUMN corrente_direcao TEXT;');
   }
 
   const guaritaCols = db.prepare('PRAGMA table_info(guaritas)').all().map(c => c.name);

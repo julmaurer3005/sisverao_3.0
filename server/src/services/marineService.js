@@ -1,8 +1,15 @@
 /**
- * Serviço de Temperatura da Água do Mar (Sea Surface Temperature — SST)
- * Fonte: Open-Meteo Marine API (100% gratuito, sem chave, resolução costeira c/ cell_selection=sea)
+ * Serviço de Condições Oceanográficas (Open-Meteo Marine API)
+ * Fonte: https://marine-api.open-meteo.com/v1/marine (100% gratuito, sem API key)
  * Escopo: EXCLUSIVO para guaritas/balneários de MAR (Litoral Norte e Litoral Sul).
  */
+
+function degreesToDirection(deg) {
+  if (deg === null || deg === undefined || !Number.isFinite(Number(deg))) return null;
+  const dirs = ['Norte', 'Nordeste', 'Leste', 'Sudeste', 'Sul', 'Sudoeste', 'Oeste', 'Noroeste'];
+  const idx = Math.floor(((Number(deg) + 22.5) % 360) / 45);
+  return dirs[idx];
+}
 
 function isSeaOccurrence({ litoral, codigoGuarita, localOcorrencia } = {}) {
   const lit = String(litoral || '').trim().toUpperCase();
@@ -34,7 +41,17 @@ function getClosestHourIndex(horaStr) {
   return Math.max(0, Math.min(23, h));
 }
 
-async function fetchSeaTemperature({ latitude, longitude, dataOcorrencia, horaOcorrencia } = {}) {
+function pickHourlyValue(arr, idx, decimals = 1) {
+  if (!Array.isArray(arr) || arr.length === 0) return null;
+  let val = arr[Math.min(arr.length - 1, idx)];
+  if (val === null || val === undefined) {
+    val = arr.find((v) => v !== null && v !== undefined);
+  }
+  if (val === null || val === undefined || !Number.isFinite(Number(val))) return null;
+  return decimals === 0 ? Math.round(Number(val)) : Number(Number(val).toFixed(decimals));
+}
+
+async function fetchMarineData({ latitude, longitude, dataOcorrencia, horaOcorrencia } = {}) {
   const lat = Number(latitude);
   const lon = Number(longitude);
   if (!Number.isFinite(lat) || !Number.isFinite(lon)) return null;
@@ -49,38 +66,56 @@ async function fetchSeaTemperature({ latitude, longitude, dataOcorrencia, horaOc
     ? `&start_date=${dataOcorrencia.trim()}&end_date=${dataOcorrencia.trim()}`
     : '&forecast_days=1';
 
+  const hourlyVars = [
+    'sea_surface_temperature',
+    'wave_height',
+    'wave_period',
+    'swell_wave_height',
+    'ocean_current_velocity',
+    'ocean_current_direction'
+  ].join(',');
+
   const url =
     `https://marine-api.open-meteo.com/v1/marine?latitude=${seaLat}&longitude=${seaLon}` +
-    `&hourly=sea_surface_temperature&cell_selection=sea&timezone=America%2FSao_Paulo${dateParam}`;
+    `&hourly=${hourlyVars}&cell_selection=sea&timezone=America%2FSao_Paulo${dateParam}`;
 
   try {
     const controller = new AbortController();
-    const timeout = setTimeout(() => controller.abort(), 4500);
+    const timeout = setTimeout(() => controller.abort(), 5000);
     const resp = await fetch(url, { signal: controller.signal });
     clearTimeout(timeout);
 
     if (!resp.ok) return null;
     const json = await resp.json();
-    const temps = json?.hourly?.sea_surface_temperature;
-    if (!Array.isArray(temps) || temps.length === 0) return null;
+    const hourly = json?.hourly;
+    if (!hourly) return null;
 
-    const targetIdx = Math.min(temps.length - 1, getClosestHourIndex(horaOcorrencia));
-    let val = temps[targetIdx];
+    const targetIdx = getClosestHourIndex(horaOcorrencia);
+    const dirGraus = pickHourlyValue(hourly.ocean_current_direction, targetIdx, 0);
 
-    // Fallback para hora vizinha caso o índice exato venha nulo
-    if (val === null || val === undefined) {
-      val = temps.find((v) => v !== null && v !== undefined);
-    }
-    if (val === null || val === undefined || !Number.isFinite(Number(val))) return null;
-
-    return Number(Number(val).toFixed(1));
+    return {
+      temperatura_agua_c: pickHourlyValue(hourly.sea_surface_temperature, targetIdx, 1),
+      altura_onda_m: pickHourlyValue(hourly.wave_height, targetIdx, 2),
+      periodo_onda_s: pickHourlyValue(hourly.wave_period, targetIdx, 1),
+      swell_onda_m: pickHourlyValue(hourly.swell_wave_height, targetIdx, 2),
+      corrente_kmh: pickHourlyValue(hourly.ocean_current_velocity, targetIdx, 1),
+      corrente_direcao_graus: dirGraus,
+      corrente_direcao: degreesToDirection(dirGraus)
+    };
   } catch (err) {
     console.warn('⚠️ Falha ao consultar Open-Meteo Marine API:', err.message);
     return null;
   }
 }
 
+async function fetchSeaTemperature(opts) {
+  const data = await fetchMarineData(opts);
+  return data ? data.temperatura_agua_c : null;
+}
+
 module.exports = {
+  degreesToDirection,
   isSeaOccurrence,
+  fetchMarineData,
   fetchSeaTemperature
 };

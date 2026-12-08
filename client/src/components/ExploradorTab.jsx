@@ -115,6 +115,10 @@ export default function ExploradorTab({ temporadaAtiva, operacaoAtiva, refreshTr
       vitima_idade: s.vitima_idade ?? '',
       temperatura_c: s.temperatura_c ?? '',
       temperatura_agua_c: s.temperatura_agua_c ?? '',
+      altura_onda_m: s.altura_onda_m ?? '',
+      periodo_onda_s: s.periodo_onda_s ?? '',
+      corrente_kmh: s.corrente_kmh ?? '',
+      corrente_direcao: s.corrente_direcao ?? '',
       guarda_vidas: s.guarda_vidas || [],
       recalcular_temporada: false
     });
@@ -134,6 +138,10 @@ export default function ExploradorTab({ temporadaAtiva, operacaoAtiva, refreshTr
             vitima_idade: full.vitima_idade ?? '',
             temperatura_c: full.temperatura_c ?? '',
             temperatura_agua_c: full.temperatura_agua_c ?? '',
+            altura_onda_m: full.altura_onda_m ?? '',
+            periodo_onda_s: full.periodo_onda_s ?? '',
+            corrente_kmh: full.corrente_kmh ?? '',
+            corrente_direcao: full.corrente_direcao ?? '',
             guarda_vidas: Array.isArray(full.guarda_vidas) ? full.guarda_vidas : [],
             recalcular_temporada: false
           });
@@ -190,6 +198,10 @@ export default function ExploradorTab({ temporadaAtiva, operacaoAtiva, refreshTr
           ...prev,
           temperatura_c: data.clima.temperatura_c,
           temperatura_agua_c: data.clima.eh_mar ? (data.clima.temperatura_agua_c ?? prev.temperatura_agua_c) : '',
+          altura_onda_m: data.clima.eh_mar ? (data.clima.altura_onda_m ?? prev.altura_onda_m) : '',
+          periodo_onda_s: data.clima.eh_mar ? (data.clima.periodo_onda_s ?? prev.periodo_onda_s) : '',
+          corrente_kmh: data.clima.eh_mar ? (data.clima.corrente_kmh ?? prev.corrente_kmh) : '',
+          corrente_direcao: data.clima.eh_mar ? (data.clima.corrente_direcao ?? prev.corrente_direcao) : '',
           condicao_clima: data.clima.condicao_clima,
           vento_direcao: data.clima.vento_direcao
         }));
@@ -660,12 +672,16 @@ export default function ExploradorTab({ temporadaAtiva, operacaoAtiva, refreshTr
               </div>
               <div>
                 <strong>Condições Climáticas:</strong> Ar: {selectedOco.temperatura_c ? `${selectedOco.temperatura_c}°C` : 'N/I'}
-                {selectedOco.temperatura_agua_c !== null && selectedOco.temperatura_agua_c !== undefined && (
-                  <span style={{ color: '#7dd3fc', marginLeft: '6px' }}>
-                    &bull; 🌊 Água do Mar: <strong>{selectedOco.temperatura_agua_c}°C</strong>
-                  </span>
-                )}
                 {' — '}{selectedOco.condicao_clima || 'N/I'} (Vento: {selectedOco.vento_direcao || 'N/I'})
+                {(selectedOco.temperatura_agua_c !== null && selectedOco.temperatura_agua_c !== undefined) || selectedOco.altura_onda_m ? (
+                  <div style={{ color: '#7dd3fc', marginTop: '0.2rem', fontSize: '0.82rem' }}>
+                    🌊 <strong>Mar:</strong> Água {selectedOco.temperatura_agua_c ?? '--'}°C
+                    {selectedOco.altura_onda_m ? ` · Ondas ${selectedOco.altura_onda_m}m (${selectedOco.periodo_onda_s || '--'}s)` : ''}
+                    {selectedOco.corrente_kmh !== null && selectedOco.corrente_kmh !== undefined
+                      ? ` · Corrente ${selectedOco.corrente_kmh} km/h (${selectedOco.corrente_direcao || '--'}${selectedOco.corrente_direcao_graus ? ` ${selectedOco.corrente_direcao_graus}°` : ''})`
+                      : ''}
+                  </div>
+                ) : null}
               </div>
 
               {Array.isArray(selectedOco.guarda_vidas) && selectedOco.guarda_vidas.length > 0 && (
@@ -1035,6 +1051,59 @@ export default function ExploradorTab({ temporadaAtiva, operacaoAtiva, refreshTr
                         <option value="Oeste">Oeste (O)</option>
                         <option value="Noroeste">Noroeste (NO)</option>
                         <option value="Norte">Norte (N)</option>
+                      </select>
+                    </div>
+                  </div>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(120px, 1fr))', gap: '0.65rem', marginTop: '0.65rem' }}>
+                    <div>
+                      <label style={{ color: '#7dd3fc', display: 'block', marginBottom: '0.2rem' }}>Altura Onda (m):</label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        value={editForm.altura_onda_m ?? ''}
+                        onChange={(e) => setEditForm({ ...editForm, altura_onda_m: e.target.value })}
+                        placeholder="Somente mar"
+                        style={inputStyle}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ color: '#7dd3fc', display: 'block', marginBottom: '0.2rem' }}>Período Onda (s):</label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        value={editForm.periodo_onda_s ?? ''}
+                        onChange={(e) => setEditForm({ ...editForm, periodo_onda_s: e.target.value })}
+                        placeholder="Somente mar"
+                        style={inputStyle}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ color: '#7dd3fc', display: 'block', marginBottom: '0.2rem' }}>Corrente (km/h):</label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        value={editForm.corrente_kmh ?? ''}
+                        onChange={(e) => setEditForm({ ...editForm, corrente_kmh: e.target.value })}
+                        placeholder="Somente mar"
+                        style={inputStyle}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ color: '#7dd3fc', display: 'block', marginBottom: '0.2rem' }}>Dir. Corrente:</label>
+                      <select
+                        value={editForm.corrente_direcao || ''}
+                        onChange={(e) => setEditForm({ ...editForm, corrente_direcao: e.target.value })}
+                        style={inputStyle}
+                      >
+                        <option value="">N/I</option>
+                        <option value="Norte">Norte</option>
+                        <option value="Nordeste">Nordeste</option>
+                        <option value="Leste">Leste</option>
+                        <option value="Sudeste">Sudeste</option>
+                        <option value="Sul">Sul</option>
+                        <option value="Sudoeste">Sudoeste</option>
+                        <option value="Oeste">Oeste</option>
+                        <option value="Noroeste">Noroeste</option>
                       </select>
                     </div>
                   </div>
