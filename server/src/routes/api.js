@@ -1185,6 +1185,53 @@ router.get('/estatisticas', async (req, res) => {
       .map(r => ({ faixa: r.faixa, quantidade: Number(r.quantidade) || 0 }))
       .sort((a, b) => (tempAguaOrder[a.faixa] || 99) - (tempAguaOrder[b.faixa] || 99));
 
+    // Breakdown completo de equipamentos utilizados (flags + texto equipamentos_empregados)
+    const equipRows = await queryAll(`
+      SELECT equipamentos_empregados, usou_motoaquatica, usou_helicoptero, usou_quadriciclo
+      FROM salvamentos
+      ${whereSql}
+    `, ...params);
+
+    const equipMap = new Map();
+    let semEquipamento = 0;
+
+    const normalizeEquipToken = (raw) => {
+      const upper = String(raw || '').trim().toUpperCase();
+      if (!upper || upper === '-' || upper === 'N/I' || upper === 'NAO INFORMADO' || upper === 'NÃO INFORMADO') return null;
+      if (/MOTO\s*AQU[ÁA]TICA|JET\s*SKI/.test(upper)) return 'MOTOAQUÁTICA';
+      if (/HELIC[ÓO]PTERO|AERONAVE|ARCANJO/.test(upper)) return 'HELICÓPTERO';
+      if (/QUADRICICLO/.test(upper)) return 'QUADRICICLO';
+      if (/NADADEIRA/.test(upper)) return 'NADADEIRAS';
+      if (/FLUTUADOR|RESCUE\s*TUBE|LIFE\s*BELT/.test(upper)) return 'FLUTUADOR';
+      return upper;
+    };
+
+    for (const r of equipRows) {
+      const itemsSet = new Set();
+      if (r.equipamentos_empregados) {
+        const parts = String(r.equipamentos_empregados).split(/[,;+/]+/);
+        for (const p of parts) {
+          const norm = normalizeEquipToken(p);
+          if (norm) itemsSet.add(norm);
+        }
+      }
+      if (Number(r.usou_motoaquatica) === 1) itemsSet.add('MOTOAQUÁTICA');
+      if (Number(r.usou_helicoptero) === 1) itemsSet.add('HELICÓPTERO');
+      if (Number(r.usou_quadriciclo) === 1) itemsSet.add('QUADRICICLO');
+
+      if (itemsSet.size === 0) {
+        semEquipamento += 1;
+      } else {
+        for (const item of itemsSet) {
+          equipMap.set(item, (equipMap.get(item) || 0) + 1);
+        }
+      }
+    }
+
+    const equipamentosLista = Array.from(equipMap.entries())
+      .map(([equipamento, quantidade]) => ({ equipamento, quantidade }))
+      .sort((a, b) => b.quantidade - a.quantidade);
+
     res.json({
       operacao: op ? { id: op.id, numero_operacao: op.numero_operacao, nome: op.nome } : null,
       total_salvamentos: totalSalvamentos,
@@ -1192,7 +1239,9 @@ router.get('/estatisticas', async (req, res) => {
         total_salvamentos: totalSalvamentos,
         motoaquatica: Number(equipStats.motoaquatica) || 0,
         helicoptero: Number(equipStats.helicoptero) || 0,
-        quadriciclo: Number(equipStats.quadriciclo) || 0
+        quadriciclo: Number(equipStats.quadriciclo) || 0,
+        sem_registro: semEquipamento,
+        lista: equipamentosLista
       },
       temperatura_resumo: {
         com_registro: Number(tempStatsRow.com_registro) || 0,

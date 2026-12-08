@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Wind, Flag, Users, Clock, AlertTriangle, Thermometer, CloudSun, Waves } from 'lucide-react';
+import { Wind, Flag, Users, Clock, AlertTriangle, Thermometer, CloudSun, Waves, LifeBuoy } from 'lucide-react';
 
 export default function InteligenciaTab({ temporadaAtiva, operacaoAtiva, refreshTrigger }) {
   const [listaOperacoes, setListaOperacoes] = useState([]);
@@ -62,6 +62,7 @@ export default function InteligenciaTab({ temporadaAtiva, operacaoAtiva, refresh
 
   // Calcula totais para barras percentuais
   const totalVentos = ventos.reduce((acc, v) => acc + v.quantidade, 0) || 1;
+  const totalBandeiras = bandeiras.reduce((acc, b) => acc + b.quantidade, 0) || 1;
   const totalHoras = faixa_horaria.reduce((acc, h) => acc + h.total, 0) || 1;
   const totalTemp = faixa_temperatura.reduce((acc, t) => acc + t.quantidade, 0) || 1;
   const totalTempAgua = faixa_temperatura_agua.reduce((acc, t) => acc + t.quantidade, 0) || 1;
@@ -173,13 +174,51 @@ export default function InteligenciaTab({ temporadaAtiva, operacaoAtiva, refresh
           </div>
         </div>
 
-        {/* Gráfico 2: Bandeiras x Equipamentos Empregados */}
+        {/* Gráfico 2: Salvamentos por Bandeira */}
         <div className="form-card" style={{ padding: '1.25rem' }}>
-          <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '1rem', color: '#ffb703', display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.75rem' }}>
+          <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '1rem', color: '#ffb703', display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '1rem' }}>
             <Flag size={18} />
-            Salvamentos por Bandeira e Equipamentos Empregados
+            Salvamentos por Bandeira
           </h3>
-          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.85rem', fontSize: '0.78rem' }}>
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.7rem' }}>
+            {bandeiras.length === 0 ? (
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.85rem', padding: '1rem 0', textAlign: 'center' }}>
+                Nenhum salvamento registrado para a operação/fase selecionada.
+              </div>
+            ) : bandeiras.map((b) => {
+              const pct = ((b.quantidade / totalBandeiras) * 100).toFixed(1);
+              const badgeClass =
+                b.bandeira === 'VERDE' ? 'badge-green' :
+                b.bandeira === 'AMARELA' ? 'badge-yellow' :
+                b.bandeira === 'VERMELHA' ? 'badge-red' : 'badge-dark';
+              const barColor =
+                b.bandeira === 'VERDE' ? '#2ec4b6' :
+                b.bandeira === 'AMARELA' ? '#ffb703' :
+                b.bandeira === 'VERMELHA' ? '#ef233c' : '#64748b';
+              return (
+                <div key={b.bandeira} style={{ fontSize: '0.82rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '0.25rem' }}>
+                    <span className={`badge ${badgeClass}`}>{b.bandeira}</span>
+                    <span style={{ color: 'var(--text-muted)' }}>
+                      <strong style={{ color: 'white', fontSize: '0.92rem' }}>{b.quantidade}</strong> ({pct}%)
+                    </span>
+                  </div>
+                  <div style={{ height: '6px', background: 'rgba(255,255,255,0.08)', borderRadius: '3px', overflow: 'hidden' }}>
+                    <div style={{ width: `${pct}%`, height: '100%', background: barColor }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
+        </div>
+
+        {/* Gráfico 2B: Equipamentos Utilizados */}
+        <div className="form-card" style={{ padding: '1.25rem' }}>
+          <h3 style={{ fontFamily: 'var(--font-heading)', fontSize: '1rem', color: '#38bdf8', display: 'flex', alignItems: 'center', gap: '0.5rem', marginBottom: '0.85rem' }}>
+            <LifeBuoy size={18} />
+            Equipamentos Utilizados
+          </h3>
+          <div style={{ display: 'flex', gap: '0.5rem', flexWrap: 'wrap', marginBottom: '0.9rem', fontSize: '0.78rem' }}>
             <span className="badge badge-moto">🚤 Motoaquática: {equipamentos.motoaquatica || 0}</span>
             <span className="badge" style={{ background: 'rgba(239, 68, 68, 0.16)', color: '#fca5a5', border: '1px solid rgba(239, 68, 68, 0.4)' }}>
               🚁 Helicóptero: {equipamentos.helicoptero || 0}
@@ -188,48 +227,36 @@ export default function InteligenciaTab({ temporadaAtiva, operacaoAtiva, refresh
               Quadriciclo: {equipamentos.quadriciclo || 0}
             </span>
           </div>
-          <table className="data-table">
-            <thead>
-              <tr>
-                <th>Bandeira</th>
-                <th>Total</th>
-                <th>Motoaquática</th>
-                <th>Helicóptero</th>
-                <th>Quadriciclo</th>
-              </tr>
-            </thead>
-            <tbody>
-              {bandeiras.length === 0 ? (
-                <tr>
-                  <td colSpan="5" style={{ textAlign: 'center', padding: '1rem', color: 'var(--text-muted)', fontSize: '0.85rem' }}>
-                    Nenhum salvamento registrado para a operação/fase selecionada.
-                  </td>
-                </tr>
-              ) : bandeiras.map((b) => (
-                <tr key={b.bandeira}>
-                  <td>
-                    <span className={`badge ${
-                      b.bandeira === 'VERDE' ? 'badge-green' :
-                      b.bandeira === 'AMARELA' ? 'badge-yellow' :
-                      b.bandeira === 'VERMELHA' ? 'badge-red' : 'badge-dark'
-                    }`}>
-                      {b.bandeira}
+
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '0.6rem' }}>
+            {(!equipamentos.lista || equipamentos.lista.length === 0) ? (
+              <div style={{ color: 'var(--text-muted)', fontSize: '0.84rem', padding: '0.75rem 0', textAlign: 'center' }}>
+                {equipamentos.total_salvamentos > 0
+                  ? 'Sem equipamentos específicos discriminados nos registros selecionados.'
+                  : 'Nenhum salvamento registrado para a operação/fase selecionada.'}
+              </div>
+            ) : equipamentos.lista.map((eq) => {
+              const baseTotal = equipamentos.total_salvamentos || 1;
+              const pct = ((eq.quantidade / baseTotal) * 100).toFixed(1);
+              const barColor =
+                eq.equipamento === 'MOTOAQUÁTICA' ? '#38bdf8' :
+                eq.equipamento === 'HELICÓPTERO' ? '#ef233c' :
+                eq.equipamento === 'QUADRICICLO' ? '#ffb703' : '#2ec4b6';
+              return (
+                <div key={eq.equipamento} style={{ fontSize: '0.82rem' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', marginBottom: '0.2rem' }}>
+                    <span style={{ fontWeight: 600 }}>{eq.equipamento}</span>
+                    <span style={{ color: 'var(--text-muted)' }}>
+                      <strong style={{ color: 'white' }}>{eq.quantidade}</strong> ({pct}%)
                     </span>
-                  </td>
-                  <td style={{ fontWeight: 700, fontSize: '0.95rem' }}>{b.quantidade}</td>
-                  <td>
-                    <span className="badge badge-moto">{b.com_moto || 0} ({(((b.com_moto || 0) / (b.quantidade || 1)) * 100).toFixed(0)}%)</span>
-                  </td>
-                  <td style={{ fontWeight: 600, color: (b.com_helicoptero || 0) > 0 ? '#fca5a5' : 'var(--text-muted)' }}>
-                    {b.com_helicoptero || 0}
-                  </td>
-                  <td style={{ fontWeight: 600, color: (b.com_quadriciclo || 0) > 0 ? '#fde68a' : 'var(--text-muted)' }}>
-                    {b.com_quadriciclo || 0}
-                  </td>
-                </tr>
-              ))}
-            </tbody>
-          </table>
+                  </div>
+                  <div style={{ height: '6px', background: 'rgba(255,255,255,0.08)', borderRadius: '3px', overflow: 'hidden' }}>
+                    <div style={{ width: `${pct}%`, height: '100%', background: barColor }} />
+                  </div>
+                </div>
+              );
+            })}
+          </div>
         </div>
 
         {/* Gráfico 3: Faixa Horária de Risco */}
