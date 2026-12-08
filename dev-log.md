@@ -4,6 +4,14 @@
 > **Stack**: Node.js + Express (Backend) · SQLite local (migração direta para PostgreSQL) · React + Vite (Frontend)
 > **Última atualização**: 2026-12-07
 
+## ✅ FEATURE — Temperatura da Água do Mar (Open-Meteo Marine API) Exclusiva para Guaritas do Mar — 2026-12-07
+> **Validado nas 17 praias oceânicas do RS (Norte e Sul) + backfill da 10ª Op. no Supabase:**
+- **Serviço (`server/src/services/marineService.js`):** consulta `https://marine-api.open-meteo.com/v1/marine` (100% gratuito e sem API key) usando as coordenadas GPS da guarita/balneário deslocadas ~3 km a sudeste mar adentro (`lat - 0.015, lon + 0.035`) + `cell_selection=sea` e `start_date/end_date` para capturar o `sea_surface_temperature` da **data e hora exatas** do salvamento.
+- **Filtro Estrito de Mar (`isSeaOccurrence`):** ignora automaticamente Águas Internas (`litoral === 'AI'`, guaritas `AI*`, rios/lagoas/açudes), retornando `null`.
+- **Banco + API + Frontend (`schema.js`, `api.js`, `LancamentoRapidoTab.jsx`, `ExploradorTab.jsx`, `InteligenciaTab.jsx`):** coluna `temperatura_agua_c` migrada no Supabase, preenchimento automático no Smart Parser e193 e no `POST /api/salvamentos`, edição no Explorador Geral e novo card **Temperatura da Água do Mar (°C)** (Média/Mín/Máx + faixas térmicas) na aba Inteligência Climática.
+
+---
+
 ## 🔄 CORREÇÃO — Persistência do `codigo_guarita` no Smart Parser e193 — 2026-12-07
 > **Causa raiz:** `POST /api/parser/e193` populava `parsed.guarita` (ex: `"LN011"`), enquanto `POST /api/salvamentos` lia apenas `data.codigo_guarita || 'S/N'`, gravando `"S/N"` no banco apesar de exibir a guarita na tela.
 - Ajustados `POST /api/parser/e193`, `POST /api/salvamentos` e `PUT /api/salvamentos/:id` em `server/src/routes/api.js` para mapear e sincronizar `codigo_guarita` e `guarita`, além de tornar o código da guarita editável na revisão do `LancamentoRapidoTab.jsx`.

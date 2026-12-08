@@ -114,6 +114,7 @@ export default function ExploradorTab({ temporadaAtiva, operacaoAtiva, refreshTr
       grau_afogamento: s.grau_afogamento ?? '',
       vitima_idade: s.vitima_idade ?? '',
       temperatura_c: s.temperatura_c ?? '',
+      temperatura_agua_c: s.temperatura_agua_c ?? '',
       guarda_vidas: s.guarda_vidas || [],
       recalcular_temporada: false
     });
@@ -132,6 +133,7 @@ export default function ExploradorTab({ temporadaAtiva, operacaoAtiva, refreshTr
             grau_afogamento: full.grau_afogamento ?? '',
             vitima_idade: full.vitima_idade ?? '',
             temperatura_c: full.temperatura_c ?? '',
+            temperatura_agua_c: full.temperatura_agua_c ?? '',
             guarda_vidas: Array.isArray(full.guarda_vidas) ? full.guarda_vidas : [],
             recalcular_temporada: false
           });
@@ -171,14 +173,23 @@ export default function ExploradorTab({ temporadaAtiva, operacaoAtiva, refreshTr
     if (!editForm) return;
     const balnSel = listaBalnearios.find(b => String(b.id) === String(editForm.balneario_id));
     const cid = balnSel?.cidade || editForm.cidade || editForm.praia || 'Tramandaí';
+    const params = new URLSearchParams({
+      cidade: cid,
+      guarita: editForm.codigo_guarita || '',
+      praia: balnSel?.nome || editForm.praia || '',
+      litoral: balnSel?.litoral || editForm.litoral || '',
+      data: editForm.data_ocorrencia || '',
+      hora: editForm.hora_ocorrencia || ''
+    });
     setFetchingClimaEdit(true);
     try {
-      const res = await fetch(`/api/clima?cidade=${encodeURIComponent(cid)}`);
+      const res = await fetch(`/api/clima?${params.toString()}`);
       const data = await res.json();
       if (data.success && data.clima) {
         setEditForm(prev => ({
           ...prev,
           temperatura_c: data.clima.temperatura_c,
+          temperatura_agua_c: data.clima.eh_mar ? (data.clima.temperatura_agua_c ?? prev.temperatura_agua_c) : '',
           condicao_clima: data.clima.condicao_clima,
           vento_direcao: data.clima.vento_direcao
         }));
@@ -647,7 +658,15 @@ export default function ExploradorTab({ temporadaAtiva, operacaoAtiva, refreshTr
                   </span>
                 </div>
               </div>
-              <div><strong>Condições Climáticas:</strong> {selectedOco.temperatura_c ? `${selectedOco.temperatura_c}°C` : 'N/I'} — {selectedOco.condicao_clima || 'N/I'} (Vento: {selectedOco.vento_direcao || 'N/I'})</div>
+              <div>
+                <strong>Condições Climáticas:</strong> Ar: {selectedOco.temperatura_c ? `${selectedOco.temperatura_c}°C` : 'N/I'}
+                {selectedOco.temperatura_agua_c !== null && selectedOco.temperatura_agua_c !== undefined && (
+                  <span style={{ color: '#7dd3fc', marginLeft: '6px' }}>
+                    &bull; 🌊 Água do Mar: <strong>{selectedOco.temperatura_agua_c}°C</strong>
+                  </span>
+                )}
+                {' — '}{selectedOco.condicao_clima || 'N/I'} (Vento: {selectedOco.vento_direcao || 'N/I'})
+              </div>
 
               {Array.isArray(selectedOco.guarda_vidas) && selectedOco.guarda_vidas.length > 0 && (
                 <div style={{ marginTop: '0.25rem' }}>
@@ -968,14 +987,25 @@ export default function ExploradorTab({ temporadaAtiva, operacaoAtiva, refreshTr
                       {fetchingClimaEdit ? 'Consultando...' : 'Atualizar Clima'}
                     </button>
                   </div>
-                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1.5fr 1.2fr', gap: '0.65rem' }}>
+                  <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1.4fr 1.1fr', gap: '0.65rem' }}>
                     <div>
-                      <label style={{ color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Temperatura (°C):</label>
+                      <label style={{ color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Temp. Ar (°C):</label>
                       <input
                         type="number"
                         step="0.1"
                         value={editForm.temperatura_c ?? ''}
                         onChange={(e) => setEditForm({ ...editForm, temperatura_c: e.target.value })}
+                        style={inputStyle}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ color: 'var(--text-muted)', display: 'block', marginBottom: '0.25rem' }}>Temp. Água Mar (°C):</label>
+                      <input
+                        type="number"
+                        step="0.1"
+                        value={editForm.temperatura_agua_c ?? ''}
+                        onChange={(e) => setEditForm({ ...editForm, temperatura_agua_c: e.target.value })}
+                        placeholder="Somente mar"
                         style={inputStyle}
                       />
                     </div>

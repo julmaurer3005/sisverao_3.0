@@ -1,5 +1,5 @@
 import React, { useState, useEffect } from 'react';
-import { Clipboard, CheckCircle, Plus, Save, RefreshCw, FileText, Sparkles, UserPlus, Thermometer, Wind, CloudSun, AlertTriangle } from 'lucide-react';
+import { Clipboard, CheckCircle, Plus, Save, RefreshCw, FileText, Sparkles, UserPlus, Thermometer, Wind, CloudSun, AlertTriangle, Waves } from 'lucide-react';
 
 export default function LancamentoRapidoTab({ onSalvamentoSaved }) {
   const [modo, setModo] = useState('e193'); // 'e193' | 'relatorio_geral'
@@ -40,17 +40,28 @@ export default function LancamentoRapidoTab({ onSalvamentoSaved }) {
   const [upserting, setUpserting] = useState(false);
   const [upsertResult, setUpsertResult] = useState(null);
 
-  // Consulta manual / atualização do clima OpenWeatherMap
+  // Consulta manual / atualização do clima OpenWeatherMap + Open-Meteo Marine (para guaritas de mar)
   const handleAtualizarClima = async () => {
     const cid = formData?.cidade || formData?.praia || 'Tramandaí';
+    const params = new URLSearchParams({
+      cidade: cid,
+      guarita: formData?.codigo_guarita || formData?.guarita || '',
+      praia: formData?.praia || '',
+      litoral: formData?.litoral || '',
+      local_ocorrencia: formData?.local_ocorrencia || '',
+      data: formData?.data_ocorrencia || '',
+      hora: formData?.hora_ocorrencia || ''
+    });
     setFetchingClima(true);
     try {
-      const res = await fetch(`/api/clima?cidade=${encodeURIComponent(cid)}`);
+      const res = await fetch(`/api/clima?${params.toString()}`);
       const data = await res.json();
       if (data.success && data.clima) {
         setFormData(prev => ({
           ...prev,
           temperatura_c: data.clima.temperatura_c,
+          temperatura_agua_c: data.clima.temperatura_agua_c,
+          eh_mar: data.clima.eh_mar,
           condicao_clima: data.clima.condicao_clima,
           vento_graus: data.clima.vento_graus,
           vento_velocidade_ms: data.clima.vento_velocidade_ms,
@@ -392,21 +403,47 @@ NOME DA VÍTIMA: GEOVANA MASUIM..."
                   </button>
                 </div>
 
-                <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr 1fr', gap: '0.75rem', fontSize: '0.85rem' }}>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(125px, 1fr))', gap: '0.75rem', fontSize: '0.85rem' }}>
                   <div>
                     <label style={{ color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
-                      <Thermometer size={14} color="#ffb703" /> Temperatura:
+                      <Thermometer size={14} color="#ffb703" /> Temp. do Ar:
                     </label>
                     <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
                       <input
                         type="number"
                         step="0.1"
                         value={formData.temperatura_c ?? ''}
-                        onChange={(e) => setFormData({ ...formData, temperatura_c: parseFloat(e.target.value) || null })}
+                        onChange={(e) => setFormData({ ...formData, temperatura_c: e.target.value === '' ? null : parseFloat(e.target.value) })}
                         style={{ width: '100%', background: '#080d1a', border: '1px solid var(--border-color)', color: 'white', padding: '0.4rem', borderRadius: '4px', fontFamily: 'var(--font-mono)' }}
                       />
                       <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>°C</span>
                     </div>
+                  </div>
+
+                  <div>
+                    <label style={{ color: 'var(--text-muted)', display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                      <Waves size={14} color="#38bdf8" /> Temp. Água (Mar):
+                    </label>
+                    {formData.eh_mar === false || formData.litoral === 'AI' ? (
+                      <div
+                        style={{ background: 'rgba(255,255,255,0.03)', border: '1px dashed var(--border-color)', color: 'var(--text-dim)', padding: '0.4rem 0.5rem', borderRadius: '4px', fontSize: '0.76rem' }}
+                        title="Disponível apenas para guaritas de mar (Litoral Norte e Sul)"
+                      >
+                        N/A (Águas Int.)
+                      </div>
+                    ) : (
+                      <div style={{ display: 'flex', alignItems: 'center', gap: '0.3rem' }}>
+                        <input
+                          type="number"
+                          step="0.1"
+                          value={formData.temperatura_agua_c ?? ''}
+                          onChange={(e) => setFormData({ ...formData, temperatura_agua_c: e.target.value === '' ? null : parseFloat(e.target.value) })}
+                          placeholder="--"
+                          style={{ width: '100%', background: '#080d1a', border: '1px solid rgba(56, 189, 248, 0.35)', color: '#7dd3fc', padding: '0.4rem', borderRadius: '4px', fontFamily: 'var(--font-mono)', fontWeight: 700 }}
+                        />
+                        <span style={{ color: 'var(--text-muted)', fontSize: '0.8rem' }}>°C</span>
+                      </div>
+                    )}
                   </div>
 
                   <div>
@@ -442,8 +479,13 @@ NOME DA VÍTIMA: GEOVANA MASUIM..."
                 </div>
 
                 {formData.clima_online && (
-                  <div style={{ marginTop: '0.5rem', fontSize: '0.74rem', color: '#2ec4b6', display: 'flex', alignItems: 'center', gap: '0.35rem' }}>
-                    <CheckCircle size={13} /> Dados meteorológicos obtidos automaticamente via OpenWeatherMap ({formData.cidade})
+                  <div style={{ marginTop: '0.5rem', fontSize: '0.74rem', color: '#2ec4b6', display: 'flex', alignItems: 'center', gap: '0.35rem', flexWrap: 'wrap' }}>
+                    <CheckCircle size={13} /> Clima obtido via OpenWeatherMap ({formData.cidade})
+                    {formData.temperatura_agua_c !== null && formData.temperatura_agua_c !== undefined && (
+                      <span style={{ color: '#7dd3fc' }}>
+                        &bull; Água do mar: <strong>{formData.temperatura_agua_c}°C</strong> (Open-Meteo Marine)
+                      </span>
+                    )}
                   </div>
                 )}
               </div>

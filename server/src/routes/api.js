@@ -5,6 +5,7 @@ const { isPostgres, dbPath, queryAll, queryGet, execRun, withTransaction } = req
 const { parseE193Occurrence } = require('../parsers/e193Parser');
 const { parseDailyReport } = require('../parsers/dailyReportParser');
 const { fetchWeatherForCity } = require('../services/weatherService');
+const { isSeaOccurrence, fetchSeaTemperature } = require('../services/marineService');
 const { getResumoDiarioCompleto } = require('../services/resumoDiarioService');
 const { classifyTemporada, getPhaseDateBounds } = require('../services/phaseHelper');
 const { fetchPlanilhaDivulgacao } = require('../services/planilhaDivulgacaoService');
@@ -1144,6 +1145,46 @@ router.get('/estatisticas', async (req, res) => {
         return b.quantidade - a.quantidade;
       });
 
+    // Estatísticas de Temperatura da Água do Mar (°C — exclusivo ocorrências de mar)
+    const tempAguaStatsRow = (await queryGet(`
+      SELECT
+        COUNT(temperatura_agua_c) as com_registro,
+        AVG(temperatura_agua_c) as media,
+        MIN(temperatura_agua_c) as minima,
+        MAX(temperatura_agua_c) as maxima
+      FROM salvamentos
+      ${whereSql}
+    `, ...params)) || {};
+
+    const tempAguaOrder = {
+      'Até 18°C': 1,
+      '18,1°C a 20°C': 2,
+      '20,1°C a 22°C': 3,
+      '22,1°C a 24°C': 4,
+      'Acima de 24°C': 5
+    };
+
+    const whereAguaSql = whereSql
+      ? `${whereSql} AND temperatura_agua_c IS NOT NULL`
+      : 'WHERE temperatura_agua_c IS NOT NULL';
+
+    const faixaTemperaturaAgua = (await queryAll(`
+      SELECT
+        CASE
+          WHEN temperatura_agua_c <= 18 THEN 'Até 18°C'
+          WHEN temperatura_agua_c <= 20 THEN '18,1°C a 20°C'
+          WHEN temperatura_agua_c <= 22 THEN '20,1°C a 22°C'
+          WHEN temperatura_agua_c <= 24 THEN '22,1°C a 24°C'
+          ELSE 'Acima de 24°C'
+        END as faixa,
+        COUNT(*) as quantidade
+      FROM salvamentos
+      ${whereAguaSql}
+      GROUP BY faixa
+    `, ...params))
+      .map(r => ({ faixa: r.faixa, quantidade: Number(r.quantidade) || 0 }))
+      .sort((a, b) => (tempAguaOrder[a.faixa] || 99) - (tempAguaOrder[b.faixa] || 99));
+
     res.json({
       operacao: op ? { id: op.id, numero_operacao: op.numero_operacao, nome: op.nome } : null,
       total_salvamentos: totalSalvamentos,
@@ -1160,6 +1201,13 @@ router.get('/estatisticas', async (req, res) => {
         maxima: tempStatsRow.maxima !== null && tempStatsRow.maxima !== undefined ? Number(Number(tempStatsRow.maxima).toFixed(1)) : null
       },
       faixa_temperatura: faixaTemperatura,
+      temperatura_agua_resumo: {
+        com_registro: Number(tempAguaStatsRow.com_registro) || 0,
+        media: tempAguaStatsRow.media !== null && tempAguaStatsRow.media !== undefined ? Number(Number(tempAguaStatsRow.media).toFixed(1)) : null,
+        minima: tempAguaStatsRow.minima !== null && tempAguaStatsRow.minima !== undefined ? Number(Number(tempAguaStatsRow.minima).toFixed(1)) : null,
+        maxima: tempAguaStatsRow.maxima !== null && tempAguaStatsRow.maxima !== undefined ? Number(Number(tempAguaStatsRow.maxima).toFixed(1)) : null
+      },
+      faixa_temperatura_agua: faixaTemperaturaAgua,
       condicoes_clima: condicoesClima,
       ventos,
       bandeiras,
@@ -1300,14 +1348,101 @@ router.get('/backup/sqlite', async (req, res) => {
   }
 });
 
-// --- 7. SMART TEXT PARSER (e193) & CLIMA AUTOMÁTICO ---
+// --- 7. SMART TEXT PARSER (e193), CLIMA AUTOMÁTICO & TEMP. DA ÁGUA DO MAR ---
+async function resolveSeaTempForOccurrence({
+  codigoGuarita,
+  balnearioId,
+  praia,
+  litoral,
+  localOcorrencia,
+  dataOcorrencia,
+  horaOcorrencia
+} = {}) {
+  let lat = null;
+  let lon = null;
+  let resolvedLitoral = litoral || null;
+
+  const gtaClean = String(codigoGuarita || '').trim().toUpperCase();
+  if (gtaClean && gtaClean !== 'S/N') {
+    const gRow = await queryGet(
+      `SELECT g.latitude AS g_lat, g.longitude AS g_lon, b.latitude AS b_lat, b.longitude AS b_lon, b.litoral
+       FROM guaritas g
+       JOIN balnearios b ON b.id = g.balneario_id
+       WHERE UPPER(g.codigo) = ?
+       LIMIT 1`,
+      gtaClean
+    );
+    if (gRow) {
+      lat = gRow.g_lat ?? gRow.b_lat ?? null;
+      lon = gRow.g_lon ?? gRow.b_lon ?? null;
+      resolvedLitoral = gRow.litoral || resolvedLitoral;
+    }
+  }
+
+  if ((lat === null || lon === null) && balnearioId) {
+    const bRow = await queryGet('SELECT latitude, longitude, litoral FROM balnearios WHERE id = ? LIMIT 1', balnearioId);
+    if (bRow) {
+      lat = bRow.latitude ?? null;
+      lon = bRow.longitude ?? null;
+      resolvedLitoral = bRow.litoral || resolvedLitoral;
+    }
+  }
+
+  if ((lat === null || lon === null) && praia) {
+    const bRow = await queryGet('SELECT latitude, longitude, litoral FROM balnearios WHERE UPPER(nome) = UPPER(?) LIMIT 1', String(praia).trim());
+    if (bRow) {
+      lat = bRow.latitude ?? null;
+      lon = bRow.longitude ?? null;
+      resolvedLitoral = bRow.litoral || resolvedLitoral;
+    }
+  }
+
+  const ehMar = isSeaOccurrence({
+    litoral: resolvedLitoral,
+    codigoGuarita: gtaClean,
+    localOcorrencia
+  });
+
+  if (!ehMar || lat === null || lon === null) {
+    return { eh_mar: ehMar, temperatura_agua_c: null };
+  }
+
+  const sst = await fetchSeaTemperature({
+    latitude: lat,
+    longitude: lon,
+    dataOcorrencia,
+    horaOcorrencia
+  });
+
+  return { eh_mar: true, temperatura_agua_c: sst };
+}
+
 router.get('/clima', async (req, res) => {
   try {
-    const { cidade } = req.query;
-    if (!cidade) return res.status(400).json({ error: 'Cidade não informada' });
-    const clima = await fetchWeatherForCity(cidade);
+    const { cidade, guarita, praia, litoral, local_ocorrencia, data, hora } = req.query;
+    if (!cidade && !praia) return res.status(400).json({ error: 'Cidade não informada' });
+
+    const [clima, seaInfo] = await Promise.all([
+      fetchWeatherForCity(cidade || praia),
+      resolveSeaTempForOccurrence({
+        codigoGuarita: guarita,
+        praia: praia || cidade,
+        litoral,
+        localOcorrencia: local_ocorrencia,
+        dataOcorrencia: data,
+        horaOcorrencia: hora
+      })
+    ]);
+
     if (!clima) return res.status(502).json({ error: 'Falha ao consultar clima para esta localidade' });
-    res.json({ success: true, clima });
+    res.json({
+      success: true,
+      clima: {
+        ...clima,
+        eh_mar: seaInfo.eh_mar,
+        temperatura_agua_c: seaInfo.temperatura_agua_c
+      }
+    });
   } catch (err) {
     res.status(500).json({ error: err.message });
   }
@@ -1344,9 +1479,21 @@ router.post('/parser/e193', async (req, res) => {
       }
     }
 
-    // Consulta automática ao OpenWeatherMap com os dados da cidade da ocorrência
+    // Consulta automática em paralelo: OpenWeatherMap (ar/vento) + Open-Meteo Marine (temp. da água SOMENTE p/ guaritas do mar)
     const targetCity = parsed.cidade || parsed.praia || 'Tramandaí';
-    const weather = await fetchWeatherForCity(targetCity);
+    const [weather, seaInfo] = await Promise.all([
+      fetchWeatherForCity(targetCity),
+      resolveSeaTempForOccurrence({
+        codigoGuarita: parsed.codigo_guarita || parsed.guarita,
+        balnearioId: parsed.balneario_id,
+        praia: parsed.praia,
+        litoral: parsed.litoral,
+        localOcorrencia: parsed.local_ocorrencia,
+        dataOcorrencia: parsed.data_ocorrencia,
+        horaOcorrencia: parsed.hora_ocorrencia
+      })
+    ]);
+
     if (weather) {
       parsed.temperatura_c = weather.temperatura_c;
       parsed.condicao_clima = weather.condicao_clima;
@@ -1355,6 +1502,9 @@ router.post('/parser/e193', async (req, res) => {
       parsed.vento_direcao = weather.vento_direcao;
       parsed.clima_online = true;
     }
+
+    parsed.eh_mar = seaInfo.eh_mar;
+    parsed.temperatura_agua_c = seaInfo.temperatura_agua_c;
 
     res.json({ success: true, data: parsed, clima: weather });
   } catch (err) {
@@ -1405,6 +1555,28 @@ router.post('/salvamentos', async (req, res) => {
       await execRun('INSERT INTO guaritas (codigo, balneario_id, ativa) VALUES (?, ?, 1) ON CONFLICT DO NOTHING', codigoGuarita, balnearioId);
     }
 
+    // Temperatura da água do mar (apenas para guaritas/balneários de mar)
+    let temperaturaAguaC =
+      data.temperatura_agua_c !== '' && data.temperatura_agua_c !== null && data.temperatura_agua_c !== undefined
+        ? parseFloat(data.temperatura_agua_c)
+        : null;
+    if (temperaturaAguaC !== null && isNaN(temperaturaAguaC)) temperaturaAguaC = null;
+
+    if (temperaturaAguaC === null) {
+      const seaInfo = await resolveSeaTempForOccurrence({
+        codigoGuarita,
+        balnearioId,
+        praia: data.praia,
+        litoral: data.litoral,
+        localOcorrencia: data.local_ocorrencia,
+        dataOcorrencia: data.data_ocorrencia,
+        horaOcorrencia: data.hora_ocorrencia
+      });
+      if (seaInfo.eh_mar) {
+        temperaturaAguaC = seaInfo.temperatura_agua_c;
+      }
+    }
+
     const equipTexto = data.equipamentos_empregados || '';
     const usouMoto = data.usou_motoaquatica || /MOTO\s*AQU[ÁA]TICA|JET\s*SKI/i.test(equipTexto) ? 1 : 0;
     const usouHeli = data.usou_helicoptero || /HELIC[ÓO]PTERO|AERONAVE|ARCANJO/i.test(equipTexto) ? 1 : 0;
@@ -1418,7 +1590,7 @@ router.post('/salvamentos', async (req, res) => {
         equipamentos_empregados, tipo_salvamento, grau_afogamento, bandeira,
         perigos_associados, local_ocorrencia, distancia_esquerda_m, distancia_direita_m,
         historico_ocorrencia, gv_preencheu, vitima_nome, vitima_sexo, vitima_idade,
-        vitima_naturalidade, vitima_uf, vitima_perfil, temperatura_c, condicao_clima,
+        vitima_naturalidade, vitima_uf, vitima_perfil, temperatura_c, temperatura_agua_c, condicao_clima,
         vento_graus, vento_direcao
       ) VALUES (
         ?, ?, ?, ?, ?,
@@ -1427,7 +1599,7 @@ router.post('/salvamentos', async (req, res) => {
         ?, ?, ?, ?,
         ?, ?, ?, ?,
         ?, ?, ?, ?, ?,
-        ?, ?, ?, ?, ?,
+        ?, ?, ?, ?, ?, ?,
         ?, ?
       )
       ON CONFLICT(operacao_id, num_ocorrencia) DO UPDATE SET
@@ -1438,7 +1610,8 @@ router.post('/salvamentos', async (req, res) => {
         equipamentos_empregados = excluded.equipamentos_empregados,
         usou_motoaquatica = excluded.usou_motoaquatica,
         usou_helicoptero = excluded.usou_helicoptero,
-        usou_quadriciclo = excluded.usou_quadriciclo
+        usou_quadriciclo = excluded.usou_quadriciclo,
+        temperatura_agua_c = COALESCE(excluded.temperatura_agua_c, salvamentos.temperatura_agua_c)
       RETURNING id
     `,
       op.id,
@@ -1470,6 +1643,7 @@ router.post('/salvamentos', async (req, res) => {
       data.vitima_uf || null,
       data.vitima_perfil ? JSON.stringify(data.vitima_perfil) : null,
       data.temperatura_c || null,
+      temperaturaAguaC,
       data.condicao_clima || null,
       data.vento_graus || null,
       data.vento_direcao || null
@@ -1628,6 +1802,11 @@ router.put('/salvamentos/:id', async (req, res) => {
         ? null
         : parseFloat(data.temperatura_c);
 
+    const temperaturaAguaC =
+      data.temperatura_agua_c === '' || data.temperatura_agua_c === null || data.temperatura_agua_c === undefined
+        ? (data.temperatura_agua_c === '' || data.temperatura_agua_c === null ? null : existing.temperatura_agua_c)
+        : parseFloat(data.temperatura_agua_c);
+
     await withTransaction(async (tx) => {
       await tx.execRun(`
         UPDATE salvamentos SET
@@ -1651,6 +1830,7 @@ router.put('/salvamentos/:id', async (req, res) => {
           vitima_naturalidade = ?,
           vitima_uf = ?,
           temperatura_c = ?,
+          temperatura_agua_c = ?,
           condicao_clima = ?,
           vento_direcao = ?
         WHERE id = ?
@@ -1675,6 +1855,7 @@ router.put('/salvamentos/:id', async (req, res) => {
         data.vitima_naturalidade !== undefined ? (data.vitima_naturalidade || null) : existing.vitima_naturalidade,
         data.vitima_uf !== undefined ? (data.vitima_uf || null) : existing.vitima_uf,
         isNaN(temperaturaC) ? null : temperaturaC,
+        temperaturaAguaC !== null && isNaN(temperaturaAguaC) ? null : temperaturaAguaC,
         data.condicao_clima !== undefined ? (data.condicao_clima || null) : existing.condicao_clima,
         data.vento_direcao !== undefined ? (data.vento_direcao || null) : existing.vento_direcao,
         id

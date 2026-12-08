@@ -76,6 +76,7 @@ const POSTGRES_SCHEMA_SQL = `
     vitima_uf TEXT,
     vitima_perfil TEXT,
     temperatura_c DOUBLE PRECISION,
+    temperatura_agua_c DOUBLE PRECISION,
     condicao_clima TEXT,
     vento_graus INTEGER,
     vento_direcao TEXT,
@@ -321,6 +322,7 @@ const SQLITE_SCHEMA_SQL = `
     vitima_uf TEXT,
     vitima_perfil TEXT,
     temperatura_c REAL,
+    temperatura_agua_c REAL,
     condicao_clima TEXT,
     vento_graus INTEGER,
     vento_direcao TEXT,
@@ -491,6 +493,7 @@ async function initSchema() {
     await execSql(POSTGRES_SCHEMA_SQL);
     await execSql('ALTER TABLE painel_tv_efetivo ADD COLUMN IF NOT EXISTS guarda_vidas_bm INTEGER DEFAULT 0;');
     await execSql('ALTER TABLE usuarios ADD COLUMN IF NOT EXISTS trocar_senha INTEGER NOT NULL DEFAULT 0;');
+    await execSql('ALTER TABLE salvamentos ADD COLUMN IF NOT EXISTS temperatura_agua_c DOUBLE PRECISION;');
     await ensureDefaultAdmin();
     console.log('✅ Esquema PostgreSQL (Supabase) inicializado com sucesso.');
     return;
@@ -512,6 +515,9 @@ async function initSchema() {
   }
   if (!salvCols.includes('usou_quadriciclo')) {
     db.exec('ALTER TABLE salvamentos ADD COLUMN usou_quadriciclo INTEGER NOT NULL DEFAULT 0;');
+  }
+  if (!salvCols.includes('temperatura_agua_c')) {
+    db.exec('ALTER TABLE salvamentos ADD COLUMN temperatura_agua_c REAL;');
   }
 
   const guaritaCols = db.prepare('PRAGMA table_info(guaritas)').all().map(c => c.name);
