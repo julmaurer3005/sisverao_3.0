@@ -11,49 +11,29 @@ export default function LancamentoRapidoTab({ onSalvamentoSaved }) {
   const [saving, setSaving] = useState(false);
   const [saveSuccess, setSaveSuccess] = useState(false);
   const [fetchingClima, setFetchingClima] = useState(false);
-  const [dupInfo, setDupInfo] = useState({ conflito_numero: null, similares: [] });
-  const [ignoreDupWarning, setIgnoreDupWarning] = useState(false);
+  const [conflitoNumero, setConflitoNumero] = useState(null);
 
-  // Verificação automática anti-duplicidade quando os dados-chave da ocorrência mudam
+  // Verificação automática anti-duplicidade exclusivamente pelo Nº da Ocorrência
   useEffect(() => {
-    if (!formData) {
-      setDupInfo({ conflito_numero: null, similares: [] });
-      setIgnoreDupWarning(false);
+    if (!formData?.num_ocorrencia) {
+      setConflitoNumero(null);
       return;
     }
     const timer = setTimeout(() => {
       fetch('/api/salvamentos/verificar-duplicidade', {
         method: 'POST',
         headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({
-          data_ocorrencia: formData.data_ocorrencia,
-          hora_ocorrencia: formData.hora_ocorrencia,
-          praia: formData.praia,
-          codigo_guarita: formData.codigo_guarita,
-          num_ocorrencia: formData.num_ocorrencia
-        })
+        body: JSON.stringify({ num_ocorrencia: formData.num_ocorrencia })
       })
         .then((r) => (r.ok ? r.json() : null))
         .then((d) => {
-          if (d) {
-            setDupInfo({
-              conflito_numero: d.conflito_numero || null,
-              similares: Array.isArray(d.similares) ? d.similares : []
-            });
-            setIgnoreDupWarning(false);
-          }
+          if (d) setConflitoNumero(d.conflito_numero || null);
         })
         .catch(() => {});
-    }, 350);
+    }, 300);
 
     return () => clearTimeout(timer);
-  }, [
-    formData?.data_ocorrencia,
-    formData?.hora_ocorrencia,
-    formData?.praia,
-    formData?.codigo_guarita,
-    formData?.num_ocorrencia
-  ]);
+  }, [formData?.num_ocorrencia]);
 
   // Estado do Relatório Geral (Upsert)
   const [rawGeral, setRawGeral] = useState('');
@@ -275,10 +255,23 @@ NOME DA VÍTIMA: GEOVANA MASUIM..."
                   <div style={{ fontWeight: 700, color: 'white' }}>{formData.data_ocorrencia} às {formData.hora_ocorrencia}</div>
                 </div>
                 <div>
-                  <label style={{ color: 'var(--text-muted)' }}>Guarita / Local:</label>
-                  <div style={{ fontWeight: 700, color: '#ffb703' }}>
-                    {formData.guarita} — {formData.praia}
-                    {formData.cidade && formData.cidade.toUpperCase() !== formData.praia?.toUpperCase() ? ` (${formData.cidade})` : ''}
+                  <label style={{ color: 'var(--text-muted)', display: 'block', marginBottom: '0.2rem' }}>Guarita / Local:</label>
+                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', flexWrap: 'wrap' }}>
+                    <input
+                      type="text"
+                      value={formData.codigo_guarita ?? formData.guarita ?? ''}
+                      onChange={(e) => {
+                        const val = e.target.value.toUpperCase();
+                        setFormData({ ...formData, codigo_guarita: val, guarita: val });
+                      }}
+                      placeholder="Ex: LN011"
+                      style={{ width: '84px', background: '#080d1a', border: '1px solid rgba(255, 183, 3, 0.45)', color: '#ffb703', fontWeight: 700, padding: '0.25rem 0.45rem', borderRadius: '4px', fontSize: '0.84rem' }}
+                      title="Código da Guarita (editável)"
+                    />
+                    <span style={{ fontWeight: 700, color: '#ffb703' }}>
+                      — {formData.praia}
+                      {formData.cidade && formData.cidade.toUpperCase() !== formData.praia?.toUpperCase() ? ` (${formData.cidade})` : ''}
+                    </span>
                   </div>
                 </div>
                 <div>
@@ -455,8 +448,8 @@ NOME DA VÍTIMA: GEOVANA MASUIM..."
                 )}
               </div>
 
-              {/* Alerta Inteligente Anti-Duplicidade */}
-              {dupInfo.conflito_numero && (
+              {/* Alerta Anti-Duplicidade (Exclusivamente quando o Nº da Ocorrência já existe) */}
+              {conflitoNumero && (
                 <div style={{
                   marginTop: '1.15rem',
                   background: 'rgba(239, 35, 60, 0.16)',
@@ -471,42 +464,9 @@ NOME DA VÍTIMA: GEOVANA MASUIM..."
                     Nº de Ocorrência já cadastrado nesta Operação!
                   </div>
                   <div>
-                    Já existe o registro <strong>#{dupInfo.conflito_numero.num_ocorrencia}</strong> em{' '}
-                    <strong>{dupInfo.conflito_numero.praia}</strong> (Guarita {dupInfo.conflito_numero.codigo_guarita} às {dupInfo.conflito_numero.hora_ocorrencia} — Vítima: {dupInfo.conflito_numero.vitima_nome || 'Não informada'}). Ajuste o número antes de salvar.
+                    Já existe o registro <strong>#{conflitoNumero.num_ocorrencia}</strong> em{' '}
+                    <strong>{conflitoNumero.praia}</strong> (Guarita {conflitoNumero.codigo_guarita} às {conflitoNumero.hora_ocorrencia} — Vítima: {conflitoNumero.vitima_nome || 'Não informada'}). Ajuste o número caso seja outro registro.
                   </div>
-                </div>
-              )}
-
-              {!dupInfo.conflito_numero && dupInfo.similares.length > 0 && (
-                <div style={{
-                  marginTop: '1.15rem',
-                  background: 'rgba(255, 183, 3, 0.14)',
-                  border: '1px solid rgba(255, 183, 3, 0.5)',
-                  borderRadius: '10px',
-                  padding: '0.85rem 1rem',
-                  color: '#fef3c7',
-                  fontSize: '0.82rem'
-                }}>
-                  <div style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', fontWeight: 700, marginBottom: '0.4rem', color: 'var(--cbm-yellow)' }}>
-                    <AlertTriangle size={16} />
-                    Atenção: Possível salvamento duplicado encontrado no mesmo local/horário!
-                  </div>
-                  <ul style={{ margin: '0 0 0.55rem 1.1rem', padding: 0, lineHeight: 1.45 }}>
-                    {dupInfo.similares.map((s) => (
-                      <li key={s.id}>
-                        <strong>#{s.num_ocorrencia}</strong> — {s.praia} (Guarita <strong>{s.codigo_guarita}</strong>) às <strong>{s.hora_ocorrencia}</strong>
-                        {s.diff_minutos !== null ? ` (${s.diff_minutos} min de diferença)` : ''} &bull; Vítima: {s.vitima_nome || 'Não informada'}
-                      </li>
-                    ))}
-                  </ul>
-                  <label style={{ display: 'flex', alignItems: 'center', gap: '0.45rem', cursor: 'pointer', fontWeight: 600, color: '#fff' }}>
-                    <input
-                      type="checkbox"
-                      checked={ignoreDupWarning}
-                      onChange={(e) => setIgnoreDupWarning(e.target.checked)}
-                    />
-                    Confirmo que se trata de outra vítima ou ocorrência distinta e desejo salvar mesmo assim
-                  </label>
                 </div>
               )}
 
@@ -515,12 +475,12 @@ NOME DA VÍTIMA: GEOVANA MASUIM..."
                 <button
                   className="btn-primary"
                   onClick={handleSaveOccurrence}
-                  disabled={saving || Boolean(dupInfo.conflito_numero) || (dupInfo.similares.length > 0 && !ignoreDupWarning)}
+                  disabled={saving || Boolean(conflitoNumero)}
                   style={{
                     flex: 1,
                     justifyContent: 'center',
-                    opacity: (saving || Boolean(dupInfo.conflito_numero) || (dupInfo.similares.length > 0 && !ignoreDupWarning)) ? 0.55 : 1,
-                    cursor: (saving || Boolean(dupInfo.conflito_numero) || (dupInfo.similares.length > 0 && !ignoreDupWarning)) ? 'not-allowed' : 'pointer'
+                    opacity: (saving || Boolean(conflitoNumero)) ? 0.55 : 1,
+                    cursor: (saving || Boolean(conflitoNumero)) ? 'not-allowed' : 'pointer'
                   }}
                 >
                   <Save size={16} />

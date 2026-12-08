@@ -1240,6 +1240,8 @@ router.post('/parser/e193', async (req, res) => {
     // Tenta encontrar o balneário e a guarita correspondente no banco
     if (parsed.guarita) {
       const codigoLimpo = parsed.guarita.trim().toUpperCase();
+      parsed.guarita = codigoLimpo;
+      parsed.codigo_guarita = codigoLimpo;
       const guaritaRow = await queryGet(`
         SELECT g.codigo, b.id as balneario_id, b.nome as praia, b.cidade, b.ciagv, b.bbm, b.litoral
         FROM guaritas g
@@ -1250,6 +1252,7 @@ router.post('/parser/e193', async (req, res) => {
 
       if (guaritaRow) {
         parsed.guarita = guaritaRow.codigo;
+        parsed.codigo_guarita = guaritaRow.codigo;
         parsed.balneario_id = guaritaRow.balneario_id;
         parsed.praia = guaritaRow.praia;
         parsed.cidade = guaritaRow.cidade;
@@ -1307,9 +1310,17 @@ router.post('/salvamentos', async (req, res) => {
       }
     }
 
+    const codigoGuarita = String(data.codigo_guarita || data.guarita || '').trim().toUpperCase() || 'S/N';
+
+    // Se ainda não encontrou balneario_id mas tem o código da guarita cadastrada, vincula pelo código da guarita
+    if (!balnearioId && codigoGuarita !== 'S/N') {
+      const gRow = await queryGet('SELECT balneario_id FROM guaritas WHERE UPPER(codigo) = ? LIMIT 1', codigoGuarita);
+      if (gRow) balnearioId = gRow.balneario_id;
+    }
+
     // Garante que a guarita exista
-    if (data.codigo_guarita && balnearioId) {
-      await execRun('INSERT INTO guaritas (codigo, balneario_id, ativa) VALUES (?, ?, 1) ON CONFLICT DO NOTHING', data.codigo_guarita, balnearioId);
+    if (codigoGuarita !== 'S/N' && balnearioId) {
+      await execRun('INSERT INTO guaritas (codigo, balneario_id, ativa) VALUES (?, ?, 1) ON CONFLICT DO NOTHING', codigoGuarita, balnearioId);
     }
 
     const equipTexto = data.equipamentos_empregados || '';
@@ -1338,6 +1349,8 @@ router.post('/salvamentos', async (req, res) => {
         ?, ?
       )
       ON CONFLICT(operacao_id, num_ocorrencia) DO UPDATE SET
+        balneario_id = excluded.balneario_id,
+        codigo_guarita = excluded.codigo_guarita,
         vitima_nome = excluded.vitima_nome,
         tipo_salvamento = excluded.tipo_salvamento,
         equipamentos_empregados = excluded.equipamentos_empregados,
@@ -1354,7 +1367,7 @@ router.post('/salvamentos', async (req, res) => {
       data.hora_registro || null,
       data.dia_semana || null,
       balnearioId,
-      data.codigo_guarita || 'S/N',
+      codigoGuarita,
       usouMoto,
       usouHeli,
       usouQuad,
@@ -1402,7 +1415,7 @@ router.post('/salvamentos', async (req, res) => {
       acao: 'CADASTRO',
       entidade: 'SALVAMENTO',
       entidadeId: salvamentoId,
-      descricao: `Cadastrou salvamento #${createdSalv?.num_ocorrencia || salvamentoId} (${data.data_ocorrencia || ''} · Guarita ${data.codigo_guarita || '-'}).`,
+      descricao: `Cadastrou salvamento #${createdSalv?.num_ocorrencia || salvamentoId} (${data.data_ocorrencia || ''} · Guarita ${codigoGuarita}).`,
       dadosNovos: { ...(createdSalv || data), guarda_vidas: data.guarda_vidas || [] },
       statusHttp: 200
     });
@@ -1413,24 +1426,13 @@ router.post('/salvamentos', async (req, res) => {
   }
 });
 
-// --- 8.0 VERIFICAÇÃO ANTI-DUPLICIDADE INTELIGENTE (SMART PARSER E193) ---
-function parseTimeToMinutes(hhmm) {
-  if (!hhmm || typeof hhmm !== 'string') return null;
-  const m = hhmm.trim().match(/^(\d{1,2}):(\d{2})/);
-  if (!m) return null;
-  return parseInt(m[1], 10) * 60 + parseInt(m[2], 10);
-}
-
+// --- 8.0 VERIFICAÇÃO ANTI-DUPLICIDADE (APENAS PELO Nº DA OCORRÊNCIA) ---
 router.post('/salvamentos/verificar-duplicidade', async (req, res) => {
   try {
     const body = req.body || {};
     const op = await queryGet('SELECT id FROM operacoes WHERE ativa = 1 LIMIT 1');
-    if (!op) return res.json({ conflito_numero: null, similares: [] });
+    if (!op) return res.json({ conflito_numero: null });
 
-    const dataOcorr = String(body.data_ocorrencia || '').trim();
-    const horaOcorr = String(body.hora_ocorrencia || '').trim();
-    const guarita = String(body.codigo_guarita || '').trim();
-    const praia = String(body.praia || body.balneario || '').trim();
     const numOcorr = body.num_ocorrencia ? parseInt(body.num_ocorrencia, 10) : null;
 
     let conflitoNumero = null;
@@ -1445,48 +1447,8 @@ router.post('/salvamentos/verificar-duplicidade', async (req, res) => {
       );
     }
 
-    let similares = [];
-    if (dataOcorr) {
-      const rows = await queryAll(
-        `SELECT s.id, s.num_ocorrencia, s.data_ocorrencia, s.hora_ocorrencia, s.codigo_guarita,
-                s.vitima_nome, s.vitima_idade, s.tipo_salvamento, b.nome AS praia, b.cidade
-         FROM salvamentos s
-         JOIN balnearios b ON b.id = s.balneario_id
-         WHERE s.operacao_id = ? AND s.data_ocorrencia = ?
-         ORDER BY s.hora_ocorrencia DESC`,
-        op.id, dataOcorr
-      );
-
-      const targetMin = parseTimeToMinutes(horaOcorr);
-      const praiaNorm = praia.toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-      const guaritaNorm = guarita.toLowerCase().replace(/^0+/, '');
-
-      for (const r of rows) {
-        const rowPraiaNorm = String(r.praia || '').toLowerCase().normalize('NFD').replace(/[\u0300-\u036f]/g, '');
-        const rowGuaritaNorm = String(r.codigo_guarita || '').toLowerCase().replace(/^0+/, '');
-
-        const samePraia = praiaNorm && (rowPraiaNorm === praiaNorm || rowPraiaNorm.includes(praiaNorm) || praiaNorm.includes(rowPraiaNorm));
-        const sameGuarita = guaritaNorm && rowGuaritaNorm === guaritaNorm;
-
-        if (!samePraia && !sameGuarita) continue;
-
-        const rowMin = parseTimeToMinutes(r.hora_ocorrencia);
-        const diffMin = targetMin !== null && rowMin !== null ? Math.abs(targetMin - rowMin) : null;
-
-        // Considera alerta forte se mesma guarita/praia em até 60 min (ou sem hora definida)
-        if (diffMin === null || diffMin <= 60 || (samePraia && sameGuarita)) {
-          similares.push({
-            ...r,
-            diff_minutos: diffMin,
-            nivel: (sameGuarita && (diffMin === null || diffMin <= 30)) ? 'ALTO' : 'MEDIO'
-          });
-        }
-      }
-    }
-
     res.json({
-      conflito_numero: conflitoNumero || null,
-      similares: similares.slice(0, 5)
+      conflito_numero: conflitoNumero || null
     });
   } catch (err) {
     res.status(500).json({ error: err.message });
@@ -1563,7 +1525,7 @@ router.put('/salvamentos/:id', async (req, res) => {
     }
 
     const balnearioId = data.balneario_id ? parseInt(data.balneario_id, 10) : existing.balneario_id;
-    const codigoGuarita = (data.codigo_guarita || existing.codigo_guarita || 'S/N').trim();
+    const codigoGuarita = String(data.codigo_guarita || data.guarita || existing.codigo_guarita || 'S/N').trim().toUpperCase();
 
     if (codigoGuarita && balnearioId) {
       await execRun('INSERT INTO guaritas (codigo, balneario_id, ativa) VALUES (?, ?, 1) ON CONFLICT DO NOTHING', codigoGuarita, balnearioId);

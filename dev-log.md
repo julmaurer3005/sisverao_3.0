@@ -2,7 +2,19 @@
 
 > Documentação viva de descobertas técnicas. Atualizada automaticamente.
 > **Stack**: Node.js + Express (Backend) · SQLite local (migração direta para PostgreSQL) · React + Vite (Frontend)
-> **Última atualização**: 2026-12-05
+> **Última atualização**: 2026-12-07
+
+## 🔄 CORREÇÃO — Persistência do `codigo_guarita` no Smart Parser e193 — 2026-12-07
+> **Causa raiz:** `POST /api/parser/e193` populava `parsed.guarita` (ex: `"LN011"`), enquanto `POST /api/salvamentos` lia apenas `data.codigo_guarita || 'S/N'`, gravando `"S/N"` no banco apesar de exibir a guarita na tela.
+- Ajustados `POST /api/parser/e193`, `POST /api/salvamentos` e `PUT /api/salvamentos/:id` em `server/src/routes/api.js` para mapear e sincronizar `codigo_guarita` e `guarita`, além de tornar o código da guarita editável na revisão do `LancamentoRapidoTab.jsx`.
+
+---
+
+## 🔄 CORREÇÃO — Alerta Anti-Duplicidade Restrito Exclusivamente ao Nº da Ocorrência — 2026-12-07
+> **Regra operacional CBMRS:** podem ocorrer salvamentos simultâneos de múltiplas vítimas na mesma praia/guarita/horário, sendo o `num_ocorrencia` do e193 o identificador único real.
+- Removida a verificação por proximidade de horário/local em `POST /api/salvamentos/verificar-duplicidade` (`server/src/routes/api.js`) e em `LancamentoRapidoTab.jsx`, mantendo o alerta exclusivamente quando `num_ocorrencia` já estiver cadastrado na operação ativa.
+
+---
 
 ## ✅ FEATURE — Ciclo Operacional & Segurança Pré-Alta Temporada (AUTH_SECRET, Plantão 24h, Troca Obrigatória no 1º Login, Anti-Duplicidade e193 e Backup GitHub Actions) — 2026-12-05
 > **Validado end-to-end contra Supabase PostgreSQL + build Vite:**

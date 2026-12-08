@@ -27,12 +27,15 @@ Regras: anuncie após atualizar ("📝 Dev log atualizado — [resumo]"); faça 
 ---
 
 ## Status Atual
-_Última atualização: 2026-12-01 por Antigravity_
+_Última atualização: 2026-12-05 por Antigravity_
 
 ## Em Andamento
-- Próximo passo: Configurar `DATABASE_URL` do Supabase no `.env` e na Vercel, e executar `node scripts/migrar_sqlite_para_supabase.js` para subir a base histórica completa; Dossiê em PDF ficará para etapa futura.
+- Sistema em produção na Vercel conectado ao Supabase (PostgreSQL), com autenticação, auditoria, hardening de segurança, Painel TV, Boletim de Turno e backup diário automatizado via GitHub Actions; Dossiê em PDF planejado para etapa futura.
 
 ## Concluído
+- [Antigravity] 2026-12-05 — **Segurança, Auditoria & Ciclo Pré-Alta Temporada**: tabela `audit_logs` + aba exclusiva `Logs & Auditoria` (com diff Antes×Depois e exportação CSV), bloqueio persistente anti-força bruta (`429` após 5 falhas/conta ou 15/IP), rate limit, anti-SSRF, CORS restrito e headers HTTP, sessão de plantão 24h com renovação silenciosa, troca obrigatória de senha no 1º login (`AlterarSenhaModal`), alerta anti-duplicidade no Smart Parser e193 e backup diário automático do Supabase via GitHub Actions (`.github/workflows/backup-supabase.yml`).
+- [Antigravity] 2026-12-02 — **Login, Admin de Usuários, Painel TV & Boletim de Turno**: autenticação JWT stateless (`ADMIN` / `USUARIO`), aba exclusiva `Admin de Usuários`, responsividade mobile dos cartazes (`ResponsivePosterStage`), nova aba `Painel TV (Estatísticas)` sincronizada ao vivo com a aba `DADOS` do Google Sheets + modo tela cheia, e card executivo `Boletim de Turno (Manhã/Tarde)` conectado à aba `enviar chefe`.
+- [Antigravity] 2026-12-01 — Migração completa da base histórica para o **Supabase (PostgreSQL)** em produção na Vercel (`bfa9c78`), pré-seleção automática da fase vigente (`Pré-Operação` / `Alta` / `Baixa`) e ajuste tipográfico no Card Preliminar.
 - [Antigravity] 2026-12-01 — Preparação completa para **Supabase (PostgreSQL) + Vercel Serverless**: instalação do `pg`, adaptador híbrido `SQLite / PostgreSQL` em `connection.js` + `schema.js`, conversão `async/await` de todos os serviços e rotas (`/api/*`), entrypoint `api/index.js` + `vercel.json`, `.env.example` e script de migração completa `scripts/migrar_sqlite_para_supabase.js`.
 - [Antigravity] 2026-12-01 — Entregas 2 e 3 concluídas: ingestão das 332 guaritas (297 ativas com GPS + 35 inativas) e centroides de 57 balneários, Mapa de Calor interativo (Leaflet) da Costa Gaúcha & Águas Internas no Dashboard Analítico, Radar Preditivo de Risco Climático (`/api/alertas-risco`), Backup SQLite 1-clique (`/api/backup/sqlite`), PWA instalável + otimização mobile-first e Modo Sala de Situação (Tela Cheia / TV com rotação automática).
 - [Antigravity] 2026-12-01 — Entrega 1 do Dashboard Analítico (BI): instalação do `recharts`, criação de `analyticsService.js` + `GET /api/analytics` e nova aba `Dashboard Analítico (BI)` com filtros globais, KPIs com delta %, comparativo multi-operações (7ª a 10ª), curva diária Salvamentos vs Prevenções, donut de equipamentos (Motoaquática, Helicóptero e Quadriciclo), rankings Top 10 Praias/Guaritas, distribuição horária (pico 15h–18h), ventos e perfil demográfico.
