@@ -97,7 +97,7 @@ export default function CardResumoGeral({ data }) {
             </div>
 
             {/* Cabeçalho de Colunas */}
-            <div style={{ display: 'grid', gridTemplateColumns: '70px 70px 75px 65px 45px', textAlign: 'right', gap: '4px', fontSize: '9px', fontWeight: 'bold', color: '#e2e8f0' }}>
+            <div style={{ display: 'grid', gridTemplateColumns: '70px 70px 75px 65px 45px', textAlign: 'center', alignItems: 'center', gap: '4px', fontSize: '9px', fontWeight: 'bold', color: '#e2e8f0', lineHeight: 1.25 }}>
               <div>Salvamentos</div>
               <div>Prevenções</div>
               <div>Pessoas<br />encontradas</div>
