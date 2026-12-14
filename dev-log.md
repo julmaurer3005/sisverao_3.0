@@ -2,7 +2,14 @@
 
 > Documentação viva de descobertas técnicas. Atualizada automaticamente.
 > **Stack**: Node.js + Express (Backend) · SQLite local (migração direta para PostgreSQL) · React + Vite (Frontend)
-> **Última atualização**: 2026-12-07
+> **Última atualização**: 2026-12-14
+
+## 🔄 CORREÇÃO — Contabilização de Óbitos de `salvamentos` no Card Consolidado Geral — 2026-12-14
+> **Causa raiz:** `server/src/services/resumoDiarioService.js` contava todas as linhas de `salvamentos` na coluna **Salvamentos** (inclusive `AFOGAMENTO SEGUIDO DE MORTE ...`, como a ocorrência `#7968` em Quintão) e lia **Óbitos** exclusivamente de `indicadores_diarios` e `obitos_mes_cache`.
+- Criado critério SQL `isObitoSql()` (`MORTE` / `ÓBITO` / `OBITO` em `tipo_salvamento`, compatível com PostgreSQL e SQLite) para segregar salvamentos de óbitos nas consultas de dia, acumulado, comparativo da Alta Temporada e quadro mensal de óbitos.
+- Combinados os óbitos de `indicadores_diarios`/`obitos_mes_cache` com os de `salvamentos` via `Math.max(...)` por balneário e por mês, garantindo contagem imediata de lançamentos do e193 sem duplicar dados históricos (validado na 10ª Op. em `14/12/2026` e na 8ª Op.).
+
+---
 
 ## ✅ FEATURE — Ondas, Correntes & Direção da Corrente (Open-Meteo Marine) + Radar Preditivo Marítimo — 2026-12-07
 > **Validado end-to-end contra Supabase PostgreSQL + Open-Meteo Marine API:**
