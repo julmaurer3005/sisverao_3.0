@@ -39,7 +39,7 @@ const getFaseAtualOperacao = (op, refDate = getTodayIso()) => {
 export default function App() {
   const [currentUser, setCurrentUser] = useState(null);
   const [authChecking, setAuthChecking] = useState(true);
-  const [activeTab, setActiveTab] = useState('resumo_diario');
+  const [activeTab, setActiveTab] = useState('painel_tv');
   const [temporada, setTemporada] = useState('Total'); // 'Total' | 'Pre' | 'Alta' | 'Baixa'
   const autoTemporadaOpIdRef = useRef(null);
   const [dataRef, setDataRef] = useState(getTodayIso());
@@ -76,7 +76,7 @@ export default function App() {
 
     const onUnauthorized = () => {
       setCurrentUser(null);
-      setActiveTab('resumo_diario');
+      setActiveTab('painel_tv');
     };
     window.addEventListener('sisverao:unauthorized', onUnauthorized);
     return () => window.removeEventListener('sisverao:unauthorized', onUnauthorized);
@@ -86,7 +86,7 @@ export default function App() {
     fetch('/api/auth/logout', { method: 'POST' }).catch(() => {});
     clearAuthToken();
     setCurrentUser(null);
-    setActiveTab('resumo_diario');
+    setActiveTab('painel_tv');
   };
 
   // Modo Sala de Situação (Tela Cheia / TV)

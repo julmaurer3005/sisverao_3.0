@@ -1,7 +1,7 @@
 import React, { useEffect, useRef, useState } from 'react';
 import L from 'leaflet';
 import 'leaflet/dist/leaflet.css';
-import { MapPin, Layers, Crosshair } from 'lucide-react';
+import { MapPin, Crosshair } from 'lucide-react';
 
 const REGION_VIEWS = {
   rs: { center: [-30.65, -51.6], zoom: 7, label: 'Todo RS' },
@@ -14,12 +14,10 @@ export default function MapaCalorRS({ guaritas = [], resumoGuaritas = {} }) {
   const containerRef = useRef(null);
   const mapRef = useRef(null);
   const layerGroupRef = useRef(null);
-  const tileLayerRef = useRef(null);
 
   const [mostrarZeradas, setMostrarZeradas] = useState(true);
-  const [mapStyle, setMapStyle] = useState('dark'); // 'dark' | 'streets'
 
-  // Inicializa o mapa Leaflet uma única vez
+  // Inicializa o mapa Leaflet uma única vez (padrão claro OpenStreetMap)
   useEffect(() => {
     if (!containerRef.current || mapRef.current) return;
 
@@ -30,13 +28,10 @@ export default function MapaCalorRS({ guaritas = [], resumoGuaritas = {} }) {
       scrollWheelZoom: true
     });
 
-    tileLayerRef.current = L.tileLayer(
-      'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png',
-      {
-        attribution: '&copy; OpenStreetMap &copy; CARTO',
-        maxZoom: 18
-      }
-    ).addTo(map);
+    L.tileLayer('https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png', {
+      attribution: '&copy; OpenStreetMap',
+      maxZoom: 18
+    }).addTo(map);
 
     layerGroupRef.current = L.layerGroup().addTo(map);
     mapRef.current = map;
@@ -45,23 +40,8 @@ export default function MapaCalorRS({ guaritas = [], resumoGuaritas = {} }) {
       map.remove();
       mapRef.current = null;
       layerGroupRef.current = null;
-      tileLayerRef.current = null;
     };
   }, []);
-
-  // Alterna estilo do mapa (Dark vs Claro OpenStreetMap)
-  useEffect(() => {
-    if (!mapRef.current || !tileLayerRef.current) return;
-    mapRef.current.removeLayer(tileLayerRef.current);
-    const url =
-      mapStyle === 'dark'
-        ? 'https://{s}.basemaps.cartocdn.com/dark_all/{z}/{x}/{y}{r}.png'
-        : 'https://{s}.tile.openstreetmap.org/{z}/{x}/{y}.png';
-    tileLayerRef.current = L.tileLayer(url, {
-      attribution: '&copy; OpenStreetMap',
-      maxZoom: 18
-    }).addTo(mapRef.current);
-  }, [mapStyle]);
 
   // Atualiza círculos de calor e marcadores de guaritas ativas
   useEffect(() => {
@@ -168,14 +148,6 @@ export default function MapaCalorRS({ guaritas = [], resumoGuaritas = {} }) {
               <Crosshair size={12} /> {v.label}
             </button>
           ))}
-          <button
-            type="button"
-            className="btn-secondary"
-            onClick={() => setMapStyle(s => (s === 'dark' ? 'streets' : 'dark'))}
-            style={{ padding: '0.3rem 0.6rem', fontSize: '0.74rem', borderColor: 'rgba(56, 189, 248, 0.4)', color: '#38bdf8' }}
-          >
-            <Layers size={12} /> {mapStyle === 'dark' ? 'Mapa Claro' : 'Mapa Escuro'}
-          </button>
         </div>
       </div>
 
