@@ -83,7 +83,7 @@ export default function CardResumoGeral({ data }) {
       <ResponsivePosterStage baseWidth={640}>
         <div ref={cardRef} className="cartaz-oficial-wrapper" style={{ width: '640px', background: '#0e1726', color: 'white', fontFamily: 'Arial, sans-serif', fontSize: '11px', boxShadow: '0 10px 30px rgba(0,0,0,0.6)' }}>
           {/* Cabeçalho do Cartaz */}
-          <div style={{ background: '#1c2e4a', padding: '10px 14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '2px solid #000' }}>
+          <div style={{ background: '#1c2e4a', padding: '10px 12px 10px 14px', display: 'flex', alignItems: 'center', justifyContent: 'space-between', borderBottom: '2px solid #000' }}>
             <div style={{ display: 'flex', alignItems: 'center', gap: '8px' }}>
               <img
                 src={logoVeraoTotal}
@@ -136,7 +136,7 @@ export default function CardResumoGeral({ data }) {
                   {dia.norte.map((r, i) => (
                     <div key={r.balneario} style={{ display: 'flex', justifyContent: 'space-between', padding: '1.5px 4px', fontSize: '10px', background: i % 2 === 0 ? 'rgba(0,0,0,0.1)' : 'transparent' }}>
                       <span style={{ width: '130px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.balneario}</span>
-                      <div style={{ display: 'grid', gridTemplateColumns: '70px 70px 75px 65px 45px', textAlign: 'right', gap: '4px' }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: '70px 70px 75px 65px 45px', textAlign: 'center', gap: '4px' }}>
                         <span style={{ fontWeight: r.salvamentos ? 'bold' : 'normal', color: r.salvamentos ? '#ffea00' : 'inherit' }}>{r.salvamentos}</span>
                         <span>{r.prevencoes}</span>
                         <span>{r.pessoas_encontradas}</span>
@@ -157,7 +157,7 @@ export default function CardResumoGeral({ data }) {
                   {dia.sul.map((r, i) => (
                     <div key={r.balneario} style={{ display: 'flex', justifyContent: 'space-between', padding: '1.5px 4px', fontSize: '10px', background: i % 2 === 0 ? 'rgba(0,0,0,0.1)' : 'transparent' }}>
                       <span style={{ width: '130px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.balneario}</span>
-                      <div style={{ display: 'grid', gridTemplateColumns: '70px 70px 75px 65px 45px', textAlign: 'right', gap: '4px' }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: '70px 70px 75px 65px 45px', textAlign: 'center', gap: '4px' }}>
                         <span style={{ fontWeight: r.salvamentos ? 'bold' : 'normal', color: r.salvamentos ? '#ffea00' : 'inherit' }}>{r.salvamentos}</span>
                         <span>{r.prevencoes}</span>
                         <span>{r.pessoas_encontradas}</span>
@@ -177,7 +177,7 @@ export default function CardResumoGeral({ data }) {
                 <div style={{ flex: 1, fontSize: '10px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '1.5px 4px' }}>
                     <span style={{ width: '130px', fontWeight: 'bold' }}>Litoral Norte</span>
-                    <div style={{ display: 'grid', gridTemplateColumns: '70px 70px 75px 65px 45px', textAlign: 'right', gap: '4px', fontWeight: 'bold' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '70px 70px 75px 65px 45px', textAlign: 'center', gap: '4px', fontWeight: 'bold' }}>
                       <span>{dia?.totais?.norte?.salvamentos ?? 0}</span>
                       <span>{dia?.totais?.norte?.prevencoes ?? 0}</span>
                       <span>{dia?.totais?.norte?.pessoas_encontradas ?? 0}</span>
@@ -187,7 +187,7 @@ export default function CardResumoGeral({ data }) {
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '1.5px 4px' }}>
                     <span style={{ width: '130px', fontWeight: 'bold' }}>Litoral Sul</span>
-                    <div style={{ display: 'grid', gridTemplateColumns: '70px 70px 75px 65px 45px', textAlign: 'right', gap: '4px', fontWeight: 'bold' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '70px 70px 75px 65px 45px', textAlign: 'center', gap: '4px', fontWeight: 'bold' }}>
                       <span>{dia?.totais?.sul?.salvamentos ?? 0}</span>
                       <span>{dia?.totais?.sul?.prevencoes ?? 0}</span>
                       <span>{dia?.totais?.sul?.pessoas_encontradas ?? 0}</span>
@@ -197,7 +197,7 @@ export default function CardResumoGeral({ data }) {
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '1.5px 4px' }}>
                     <span style={{ width: '130px', fontWeight: 'bold' }}>Águas Internas</span>
-                    <div style={{ display: 'grid', gridTemplateColumns: '70px 70px 75px 65px 45px', textAlign: 'right', gap: '4px', fontWeight: 'bold' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '70px 70px 75px 65px 45px', textAlign: 'center', gap: '4px', fontWeight: 'bold' }}>
                       <span>{dia?.totais?.ai?.salvamentos ?? 0}</span>
                       <span>{dia?.totais?.ai?.prevencoes ?? 0}</span>
                       <span>{dia?.totais?.ai?.pessoas_encontradas ?? 0}</span>
@@ -207,7 +207,7 @@ export default function CardResumoGeral({ data }) {
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 4px', background: 'rgba(0,0,0,0.3)', fontWeight: 900, fontSize: '11px', marginTop: '2px' }}>
                     <span style={{ width: '130px' }}>Total Dia</span>
-                    <div style={{ display: 'grid', gridTemplateColumns: '70px 70px 75px 65px 45px', textAlign: 'right', gap: '4px' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '70px 70px 75px 65px 45px', textAlign: 'center', gap: '4px' }}>
                       <span style={{ color: '#ffea00' }}>{dia?.totais?.geral?.salvamentos ?? 0}</span>
                       <span>{dia?.totais?.geral?.prevencoes ?? 0}</span>
                       <span>{dia?.totais?.geral?.pessoas_encontradas ?? 0}</span>
@@ -250,7 +250,7 @@ export default function CardResumoGeral({ data }) {
                   {acumulado.norte.map((r, i) => (
                     <div key={r.balneario} style={{ display: 'flex', justifyContent: 'space-between', padding: '1.5px 4px', fontSize: '10px', background: i % 2 === 0 ? 'rgba(0,0,0,0.1)' : 'transparent' }}>
                       <span style={{ width: '130px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.balneario}</span>
-                      <div style={{ display: 'grid', gridTemplateColumns: '70px 70px 75px 65px 45px', textAlign: 'right', gap: '4px' }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: '70px 70px 75px 65px 45px', textAlign: 'center', gap: '4px' }}>
                         <span style={{ fontWeight: 'bold' }}>{r.salvamentos}</span>
                         <span>{r.prevencoes}</span>
                         <span>{r.pessoas_encontradas}</span>
@@ -271,7 +271,7 @@ export default function CardResumoGeral({ data }) {
                   {acumulado.sul.map((r, i) => (
                     <div key={r.balneario} style={{ display: 'flex', justifyContent: 'space-between', padding: '1.5px 4px', fontSize: '10px', background: i % 2 === 0 ? 'rgba(0,0,0,0.1)' : 'transparent' }}>
                       <span style={{ width: '130px', whiteSpace: 'nowrap', overflow: 'hidden', textOverflow: 'ellipsis' }}>{r.balneario}</span>
-                      <div style={{ display: 'grid', gridTemplateColumns: '70px 70px 75px 65px 45px', textAlign: 'right', gap: '4px' }}>
+                      <div style={{ display: 'grid', gridTemplateColumns: '70px 70px 75px 65px 45px', textAlign: 'center', gap: '4px' }}>
                         <span style={{ fontWeight: 'bold' }}>{r.salvamentos}</span>
                         <span>{r.prevencoes}</span>
                         <span>{r.pessoas_encontradas}</span>
@@ -291,7 +291,7 @@ export default function CardResumoGeral({ data }) {
                 <div style={{ flex: 1, fontSize: '10px' }}>
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '1.5px 4px', fontWeight: 'bold' }}>
                     <span style={{ width: '130px' }}>Litoral Norte</span>
-                    <div style={{ display: 'grid', gridTemplateColumns: '70px 70px 75px 65px 45px', textAlign: 'right', gap: '4px' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '70px 70px 75px 65px 45px', textAlign: 'center', gap: '4px' }}>
                       <span>{acumulado?.totais?.norte?.salvamentos ?? 0}</span>
                       <span>{acumulado?.totais?.norte?.prevencoes ?? 0}</span>
                       <span>{acumulado?.totais?.norte?.pessoas_encontradas ?? 0}</span>
@@ -301,7 +301,7 @@ export default function CardResumoGeral({ data }) {
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '1.5px 4px', fontWeight: 'bold' }}>
                     <span style={{ width: '130px' }}>Litoral Sul</span>
-                    <div style={{ display: 'grid', gridTemplateColumns: '70px 70px 75px 65px 45px', textAlign: 'right', gap: '4px' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '70px 70px 75px 65px 45px', textAlign: 'center', gap: '4px' }}>
                       <span>{acumulado?.totais?.sul?.salvamentos ?? 0}</span>
                       <span>{acumulado?.totais?.sul?.prevencoes ?? 0}</span>
                       <span>{acumulado?.totais?.sul?.pessoas_encontradas ?? 0}</span>
@@ -311,7 +311,7 @@ export default function CardResumoGeral({ data }) {
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '1.5px 4px', fontWeight: 'bold' }}>
                     <span style={{ width: '130px' }}>Águas Internas</span>
-                    <div style={{ display: 'grid', gridTemplateColumns: '70px 70px 75px 65px 45px', textAlign: 'right', gap: '4px' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '70px 70px 75px 65px 45px', textAlign: 'center', gap: '4px' }}>
                       <span>{acumulado?.totais?.ai?.salvamentos ?? 0}</span>
                       <span>{acumulado?.totais?.ai?.prevencoes ?? 0}</span>
                       <span>{acumulado?.totais?.ai?.pessoas_encontradas ?? 0}</span>
@@ -321,7 +321,7 @@ export default function CardResumoGeral({ data }) {
                   </div>
                   <div style={{ display: 'flex', justifyContent: 'space-between', padding: '3px 4px', background: 'rgba(0,0,0,0.3)', fontWeight: 900, fontSize: '11px', marginTop: '2px' }}>
                     <span style={{ width: '130px' }}>Total acumul.</span>
-                    <div style={{ display: 'grid', gridTemplateColumns: '70px 70px 75px 65px 45px', textAlign: 'right', gap: '4px' }}>
+                    <div style={{ display: 'grid', gridTemplateColumns: '70px 70px 75px 65px 45px', textAlign: 'center', gap: '4px' }}>
                       <span style={{ color: '#ffea00' }}>{acumulado?.totais?.geral?.salvamentos ?? 0}</span>
                       <span>{acumulado?.totais?.geral?.prevencoes ?? 0}</span>
                       <span>{acumulado?.totais?.geral?.pessoas_encontradas ?? 0}</span>
