@@ -40,7 +40,6 @@ function seedCatalogAndIndicadores() {
 
     // 3º BBM
     { bbm: '3º BBM', cidade: 'PELOTAS', nome: 'LARANJAL', ordem: 103 },
-    { bbm: '3º BBM', cidade: 'SÃO LOURENÇO DO SUL', nome: 'SÃO LOURENÇO DO SUL', ordem: 104 },
     { bbm: '3º BBM', cidade: 'RIO GRANDE', nome: 'PRAIA DA CAPILHA', ordem: 105 },
 
     // 4º BBM
@@ -65,7 +64,8 @@ function seedCatalogAndIndicadores() {
     { bbm: '6º BBM', cidade: 'CRISTAL', nome: 'CRISTAL', ordem: 122 },
     { bbm: '6º BBM', cidade: 'GENERAL CÂMERA', nome: 'CACHOEIRINHA', ordem: 123 },
     { bbm: '6º BBM', cidade: 'SÃO JERONIMO', nome: 'PRAIA DO ENCONTRO', ordem: 124 },
-    { bbm: '6º BBM', cidade: 'TAPES', nome: 'PINWEST', ordem: 125 },
+    { bbm: '6º BBM', cidade: 'SÃO LOURENÇO DO SUL', nome: 'SÃO LOURENÇO DO SUL', ordem: 125 },
+    { bbm: '6º BBM', cidade: 'TAPES', nome: 'PINWEST', ordem: 126 },
 
     // 7º BBM
     { bbm: '7º BBM', cidade: 'SERAFINA CORRÊA', nome: 'CAMPING CARREIRO', ordem: 126 },
