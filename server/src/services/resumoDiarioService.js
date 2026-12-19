@@ -514,13 +514,25 @@ async function getResumoDiarioCompleto(operacaoId, dataRef, temporada) {
   }
 
   // Complementa óbitos por mês a partir de ocorrências com MORTE/ÓBITO registradas em salvamentos
+  // Respeita o recorte da fase selecionada (ex.: Alta Temporada inicia zerada em 19/12, sem misturar Pré-Operação)
   try {
-    const obitosSalvMesRows = await queryAll(`
-      SELECT SUBSTR(data_ocorrencia, 6, 2) AS mes, COUNT(*) AS qtd
-      FROM salvamentos
-      WHERE operacao_id = ? AND data_ocorrencia <= ? AND ${isObitoSql('tipo_salvamento')}
-      GROUP BY SUBSTR(data_ocorrencia, 6, 2)
-    `, op.id, dataAtual);
+    let obitosSalvMesRows;
+    if (phaseBounds) {
+      const effectiveEnd = dataAtual < phaseBounds.end ? dataAtual : phaseBounds.end;
+      obitosSalvMesRows = await queryAll(`
+        SELECT SUBSTR(data_ocorrencia, 6, 2) AS mes, COUNT(*) AS qtd
+        FROM salvamentos
+        WHERE operacao_id = ? AND data_ocorrencia >= ? AND data_ocorrencia <= ? AND ${isObitoSql('tipo_salvamento')}
+        GROUP BY SUBSTR(data_ocorrencia, 6, 2)
+      `, op.id, phaseBounds.start, effectiveEnd);
+    } else {
+      obitosSalvMesRows = await queryAll(`
+        SELECT SUBSTR(data_ocorrencia, 6, 2) AS mes, COUNT(*) AS qtd
+        FROM salvamentos
+        WHERE operacao_id = ? AND data_ocorrencia <= ? AND ${isObitoSql('tipo_salvamento')}
+        GROUP BY SUBSTR(data_ocorrencia, 6, 2)
+      `, op.id, dataAtual);
+    }
     obitosSalvMesRows.forEach(r => {
       if (mesesMap[r.mes] !== undefined) {
         mesesMap[r.mes] = Math.max(mesesMap[r.mes], Number(r.qtd) || 0);

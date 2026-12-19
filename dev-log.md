@@ -2,7 +2,13 @@
 
 > Documentação viva de descobertas técnicas. Atualizada automaticamente.
 > **Stack**: Node.js + Express (Backend) · SQLite local (migração direta para PostgreSQL) · React + Vite (Frontend)
-> **Última atualização**: 2026-12-14
+> **Última atualização**: 2026-12-19
+
+## 🔄 CORREÇÃO — Filtro de Fase nos Óbitos Mensais do Card Consolidado Geral — 2026-12-19
+> **Causa raiz:** a consulta mensal de óbitos em `salvamentos` (`obitosSalvMesRows` em `server/src/services/resumoDiarioService.js`) não aplicava `phaseBounds`, vazando o óbito de `14/12` (Pré-Operação) para o total de Dezembro na **Alta Temporada** (iniciada em `19/12/2026`).
+- Aplicado o mesmo recorte `phaseBounds` (`data_ocorrencia >= phaseBounds.start AND data_ocorrencia <= effectiveEnd`) nos óbitos mensais: agora **Alta Temporada** inicia zerada (`Dezembro: 0`), enquanto **Pré-Operação** e **Operação Completa** preservam o registro (`Dezembro: 1`).
+
+---
 
 ## 🔄 CORREÇÃO — Contabilização de Óbitos de `salvamentos` no Card Consolidado Geral — 2026-12-14
 > **Causa raiz:** `server/src/services/resumoDiarioService.js` contava todas as linhas de `salvamentos` na coluna **Salvamentos** (inclusive `AFOGAMENTO SEGUIDO DE MORTE ...`, como a ocorrência `#7968` em Quintão) e lia **Óbitos** exclusivamente de `indicadores_diarios` e `obitos_mes_cache`.
